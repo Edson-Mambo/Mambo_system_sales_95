@@ -196,6 +196,9 @@ body {
         <button class="btn btn-outline-primary" id="btnActualizar">
             Actualizar dados
         </button>
+        <button class="btn btn-primary ms-2" id="btnSincronizarCentral" type="button">
+            Sincronizar Central
+        </button>
     </div>
 
     <div id="mensagem" class="alert" role="alert"></div>
@@ -524,6 +527,74 @@ async function carregarDispositivos() {
         );
 }
 
+async function sincronizarCentral() {
+    const botao = document.getElementById('btnSincronizarCentral');
+
+    botao.disabled = true;
+    botao.textContent = 'A sincronizar...';
+    esconderMensagem();
+
+    try {
+        const resposta = await chamarAPI({
+            operacao: 'sincronizar_central'
+        });
+
+        const dados = resposta.dados || {};
+        const sync = dados.sincronizacao || {};
+        const comandos = dados.comandos_central || {};
+
+        const linhas = [
+            'Sincronização com a Central:',
+            sync.mensagem || 'Sincronização concluída.',
+            'Dispositivos enviados: ' + (sync.total_dispositivos ?? 0),
+            'Instalação: ' + (sync.instalacao_id ?? 'Não indicada'),
+            '',
+            'Comandos da Central:',
+            'Recebidos: ' + (comandos.total_recebido ?? 0),
+            'Processados: ' + (comandos.processados ?? 0),
+            'Sucessos: ' + (comandos.sucessos ?? 0),
+            'Falhas: ' + (comandos.falhas ?? 0)
+        ];
+
+        if (comandos.ocupado) {
+            linhas.push('', 'Outro processamento está em curso. Tente novamente dentro de instantes.');
+        }
+
+        if (Array.isArray(comandos.erros) && comandos.erros.length > 0) {
+            linhas.push('', 'Detalhes dos erros:');
+
+            comandos.erros.forEach(function(item) {
+                linhas.push(
+                    typeof item === 'string'
+                        ? item
+                        : (item.erro || item.mensagem || JSON.stringify(item))
+                );
+            });
+        }
+
+        await actualizarTudo();
+
+        const temFalhas =
+            sync.sucesso !== true ||
+            comandos.sucesso !== true ||
+            comandos.ocupado === true ||
+            Number(comandos.falhas || 0) > 0;
+
+        mostrarMensagem(
+            linhas.join('\n'),
+            temFalhas ? 'warning' : 'success'
+        );
+
+    } catch (erro) {
+        mostrarMensagem(
+            'Erro na sincronização com a Central: ' + erro.message,
+            'danger'
+        );
+    } finally {
+        botao.disabled = false;
+        botao.textContent = 'Sincronizar Central';
+    }
+}
 async function actualizarTudo() {
     esconderMensagem();
 
@@ -665,6 +736,7 @@ document.getElementById('fecharCredenciais').addEventListener('click', () => {
     credenciaisActuais = null;
 });
 
+document.getElementById('btnSincronizarCentral').addEventListener('click', sincronizarCentral);
 document.getElementById('btnActualizar').addEventListener('click', actualizarTudo);
 
 actualizarTudo();

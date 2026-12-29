@@ -13,9 +13,6 @@ class CentralLicencaService
         $this->api = $api ?? new CentralApiService();
     }
 
-    /**
-     * Prepara os dados de autenticação exigidos pela Central.
-     */
     private function prepararPedido(
         string $codigoInstalacao,
         string $chaveApi
@@ -26,14 +23,12 @@ class CentralLicencaService
 
         if ($codigoInstalacao === '') {
             throw new InvalidArgumentException(
-                'Código de instalação obrigatório.'
+                'Codigo de instalacao obrigatorio.'
             );
         }
 
         if (strlen($chaveApi) < 32 || strlen($chaveApi) > 128) {
-            throw new InvalidArgumentException(
-                'Chave API inválida.'
-            );
+            throw new InvalidArgumentException('Chave API invalida.');
         }
 
         return [
@@ -44,9 +39,6 @@ class CentralLicencaService
         ];
     }
 
-    /**
-     * Envia o pedido e interpreta a resposta da Central.
-     */
     private function enviarPedido(
         string $endpoint,
         array $dados
@@ -59,12 +51,13 @@ class CentralLicencaService
             !is_bool($resposta['sucesso'])
         ) {
             throw new RuntimeException(
-                'Resposta da Central sem indicador de sucesso válido.'
+                'Resposta da Central sem indicador de sucesso valido.'
             );
         }
 
         if ($resposta['sucesso'] !== true) {
-            $mensagem = $resposta['mensagem'] ?? 'Pedido recusado pela Central.';
+            $mensagem = $resposta['mensagem']
+                ?? 'Pedido recusado pela Central.';
 
             throw new RuntimeException((string) $mensagem);
         }
@@ -74,16 +67,13 @@ class CentralLicencaService
             !is_array($resposta['dados'])
         ) {
             throw new RuntimeException(
-                'A Central devolveu dados inválidos.'
+                'A Central devolveu dados invalidos.'
             );
         }
 
         return $resposta['dados'];
     }
 
-    /**
-     * Autentica a instalação na Mambo Licenças Central.
-     */
     public function autenticarInstalacao(
         string $codigoInstalacao,
         string $chaveApi
@@ -100,9 +90,6 @@ class CentralLicencaService
         );
     }
 
-    /**
-     * Consulta as licenças associadas à instalação.
-     */
     public function consultarLicencas(
         string $codigoInstalacao,
         string $chaveApi
@@ -123,15 +110,13 @@ class CentralLicencaService
             !is_array($dados['licencas'])
         ) {
             throw new RuntimeException(
-                'A resposta da Central não contém uma lista válida de licenças.'
+                'A resposta da Central nao contem uma lista valida de licencas.'
             );
         }
 
         return $dados;
     }
-    /**
-     * Sincroniza os dispositivos POS do Back Office com a Central.
-     */
+
     public function sincronizarDispositivos(
         string $codigoInstalacao,
         string $chaveApi,
@@ -140,7 +125,7 @@ class CentralLicencaService
 
         if (!array_is_list($dispositivos) || count($dispositivos) > 100) {
             throw new InvalidArgumentException(
-                'Lista de dispositivos inválida.'
+                'Lista de dispositivos invalida.'
             );
         }
 
@@ -161,7 +146,93 @@ class CentralLicencaService
             (int) ($dados['total_recebido'] ?? -1) !== count($dispositivos)
         ) {
             throw new RuntimeException(
-                'A Central não confirmou a sincronização dos dispositivos.'
+                'A Central nao confirmou a sincronizacao dos dispositivos.'
+            );
+        }
+
+        return $dados;
+    }
+
+    /**
+     * Consulta comandos reservados para esta instalacao.
+     */
+    public function consultarComandosPendentes(
+        string $codigoInstalacao,
+        string $chaveApi
+    ): array {
+
+        $pedido = $this->prepararPedido(
+            $codigoInstalacao,
+            $chaveApi
+        );
+
+        $dados = $this->enviarPedido(
+            'api/dispositivos/comandos_pendentes.php',
+            $pedido
+        );
+
+        if (
+            !isset($dados['comandos']) ||
+            !is_array($dados['comandos']) ||
+            !array_is_list($dados['comandos'])
+        ) {
+            throw new RuntimeException(
+                'A Central devolveu uma lista de comandos invalida.'
+            );
+        }
+
+        if (
+            (int) ($dados['total'] ?? -1) !== count($dados['comandos'])
+        ) {
+            throw new RuntimeException(
+                'O total de comandos recebido nao corresponde a lista.'
+            );
+        }
+
+        return $dados;
+    }
+
+    /**
+     * Envia a confirmacao de execucao de um comando.
+     */
+    public function confirmarComando(
+        string $codigoInstalacao,
+        string $chaveApi,
+        string $comandoUuid,
+        bool $sucesso,
+        ?string $resultado = null,
+        ?string $erro = null
+    ): array {
+
+        $comandoUuid = trim($comandoUuid);
+
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+            $comandoUuid
+        )) {
+            throw new InvalidArgumentException(
+                'UUID do comando invalido.'
+            );
+        }
+
+        $pedido = $this->prepararPedido(
+            $codigoInstalacao,
+            $chaveApi
+        );
+
+        $pedido['comando_uuid'] = $comandoUuid;
+        $pedido['sucesso'] = $sucesso;
+        $pedido['resultado'] = $resultado;
+        $pedido['erro'] = $erro;
+
+        $dados = $this->enviarPedido(
+            'api/dispositivos/confirmar_comando.php',
+            $pedido
+        );
+
+        if (($dados['confirmado'] ?? false) !== true) {
+            throw new RuntimeException(
+                'A Central nao confirmou o resultado do comando.'
             );
         }
 

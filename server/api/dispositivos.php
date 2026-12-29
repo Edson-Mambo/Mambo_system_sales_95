@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../services/DispositivoService.php';
 require_once __DIR__ . '/../services/SincronizacaoDispositivosBackofficeService.php';
+require_once __DIR__ . '/../services/ProcessamentoComandosCentralService.php';
 require_once __DIR__ . '/../services/AutorizacaoBackoffice.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -173,24 +174,39 @@ try {
             ]);
 
         case 'sincronizar_central':
-   try {
-    $sync = new SincronizacaoDispositivosBackofficeService();
-    $resultado = $sync->sincronizar();
 
-    responder(200, [
-     'sucesso' => true,
-     'mensagem' => 'Dispositivos sincronizados com a Central.',
-     'dados' => $resultado
-    ]);
-   } catch (Throwable $e) {
-    error_log('Erro na sincronizacao de dispositivos com a Central: ' . $e->getMessage());
+            try {
+                // Primeiro sincroniza o estado dos dispositivos.
+                $sync = new SincronizacaoDispositivosBackofficeService();
+                $resultadoSync = $sync->sincronizar();
 
-    responder(503, [
-     'sucesso' => false,
-     'mensagem' => 'Não foi possível contactar a Central. Tente novamente quando a ligação estiver disponível.'
-    ]);
-   }
-  default:
+                // Depois consulta e executa os comandos da Central.
+                $processador = new ProcessamentoComandosCentralService();
+                $resultadoComandos = $processador->processar();
+
+                responder(200, [
+                    'sucesso' => true,
+                    'mensagem' => 'Sincronizacao concluida.',
+                    'dados' => [
+                        'sincronizacao' => $resultadoSync,
+                        'comandos_central' => $resultadoComandos
+                    ]
+                ]);
+
+            } catch (Throwable $e) {
+                error_log(
+                    'Erro na sincronizacao/processamento Central: ' .
+                    $e->getMessage()
+                );
+
+                responder(503, [
+                    'sucesso' => false,
+                    'mensagem' => 'Nao foi possivel concluir a comunicacao com a Central.',
+                    'erro' => $e->getMessage()
+                ]);
+            }
+
+        default:
 
             responder(400, [
                 'sucesso' => false,
