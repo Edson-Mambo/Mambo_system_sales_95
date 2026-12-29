@@ -1,124 +1,218 @@
 <?php
 
+declare(strict_types=1);
+
+require_once __DIR__ . '/../services/DispositivoService.php';
+require_once __DIR__ . '/../services/SincronizacaoDispositivosBackofficeService.php';
+require_once __DIR__ . '/../services/AutorizacaoBackoffice.php';
+
 header('Content-Type: application/json; charset=utf-8');
 
-require_once __DIR__ . '/../services/AutorizacaoBackoffice.php';
-require_once __DIR__ . '/../services/DispositivoService.php';
+function responder(int $http, array $dados): void
+{
+    http_response_code($http);
+    echo json_encode(
+        $dados,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    responder(405, [
+        'sucesso' => false,
+        'mensagem' => 'Metodo nao permitido.'
+    ]);
+}
 
 try {
-
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        http_response_code(405);
-        echo json_encode([
-            'success' => false,
-            'message' => 'Método não permitido.'
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_start();
     }
 
-    $admin = AutorizacaoBackoffice::exigirAdmin();
-
-    $input = json_decode(file_get_contents('php://input'), true);
-
-    if (!is_array($input)) {
-        throw new InvalidArgumentException('JSON inválido.');
+    if (empty($_SESSION['usuario_id'])) {
+        responder(401, [
+            'sucesso' => false,
+            'mensagem' => 'Sessao nao autenticada.'
+        ]);
     }
 
-    $operacao = $input['operacao'] ?? '';
+    $nivel = strtolower(trim($_SESSION['nivel'] ?? ''));
 
-    if (!is_string($operacao)) {
-        throw new InvalidArgumentException('Operação inválida.');
+    if (!in_array($nivel, ['admin', 'administrador'], true)) {
+        responder(403, [
+            'sucesso' => false,
+            'mensagem' => 'Acesso reservado ao administrador.'
+        ]);
+    }
+
+    $timeout = 1800;
+
+    if (
+        isset($_SESSION['ultimo_acesso']) &&
+        (time() - $_SESSION['ultimo_acesso']) > $timeout
+    ) {
+        session_destroy();
+
+        responder(401, [
+            'sucesso' => false,
+            'mensagem' => 'Sessao expirada. Volte a autenticar-se.'
+        ]);
+    }
+
+    $_SESSION['ultimo_acesso'] = time();
+
+    $entrada = json_decode(
+        file_get_contents('php://input'),
+        true
+    );
+
+    if (!is_array($entrada)) {
+        responder(400, [
+            'sucesso' => false,
+            'mensagem' => 'Pedido JSON invalido.'
+        ]);
     }
 
     $service = new DispositivoService();
 
+    $operacao = trim((string)($entrada['operacao'] ?? ''));
+
     switch ($operacao) {
+
+        case 'consultar_limites':
+
+            responder(200, [
+                'sucesso' => true,
+                'dados' => $service->consultarLimites()
+            ]);
 
         case 'listar':
 
-            $dispositivos = $service->listar();
+            responder(200, [
+                'sucesso' => true,
+                'dados' => $service->listar()
+            ]);
 
-            echo json_encode([
-                'success' => true,
-                'message' => 'Dispositivos consultados.',
-                'data' => $dispositivos
-            ], JSON_UNESCAPED_UNICODE);
-            break;
+        case 'registar':
+
+            $nome = trim((string)($entrada['nome_dispositivo'] ?? ''));
+
+            if ($nome === '') {
+                responder(422, [
+                    'sucesso' => false,
+                    'mensagem' => 'O nome do dispositivo e obrigatorio.'
+                ]);
+            }
+
+            $uuid = sprintf(
+                '%04x%04x-%04x-4%03x-%04x-%04x%04x%04x',
+                random_int(0, 65535),
+                random_int(0, 65535),
+                random_int(0, 65535),
+                random_int(0, 4095),
+                random_int(0, 16383) | 0x8000,
+                random_int(0, 65535),
+                random_int(0, 65535),
+                random_int(0, 65535)
+            );
+
+            $codigoDispositivo = 'POS-' . strtoupper(bin2hex(random_bytes(6)));
+            $chaveApi = bin2hex(random_bytes(32));
+
+            $resultado = $service->registar(
+                $uuid,
+                $nome,
+                $codigoDispositivo,
+                $chaveApi
+            );
+
+            responder(201, [
+                'sucesso' => true,
+                'mensagem' => 'Dispositivo registado com sucesso.',
+                'dados' => $resultado,
+                'credenciais' => [
+                    'codigo_dispositivo' => $codigoDispositivo,
+                    'chave_api' => $chaveApi
+                ],
+                'aviso' => 'Guarde a chave API. Ela nao sera apresentada novamente.'
+            ]);
 
         case 'alterar_estado':
 
             $id = filter_var(
-                $input['id'] ?? null,
+                $entrada['id'] ?? null,
                 FILTER_VALIDATE_INT
             );
 
-            $estado = $input['estado'] ?? '';
+            $estado = trim((string)($entrada['estado'] ?? ''));
 
-            if (!$id || $id < 1 || !is_string($estado)) {
-                throw new InvalidArgumentException(
-                    'Identificador ou estado inválido.'
-                );
-            }
-
-            if (!in_array(
+            if (!$id || !in_array(
                 $estado,
                 ['activo', 'bloqueado', 'revogado'],
                 true
             )) {
-                throw new InvalidArgumentException(
-                    'Estado não permitido.'
-                );
+                responder(422, [
+                    'sucesso' => false,
+                    'mensagem' => 'ID ou estado invalido.'
+                ]);
             }
 
             $alterado = $service->alterarEstado($id, $estado);
 
             if (!$alterado) {
-                http_response_code(404);
-                echo json_encode([
-                    'success' => false,
-                    'message' => 'Dispositivo não encontrado ou sem alteração.'
-                ], JSON_UNESCAPED_UNICODE);
-                exit;
+                responder(404, [
+                    'sucesso' => false,
+                    'mensagem' => 'Dispositivo nao encontrado ou sem alteracao.'
+                ]);
             }
 
-            echo json_encode([
-                'success' => true,
-                'message' => 'Estado do dispositivo actualizado.',
-                'data' => [
-                    'id' => $id,
-                    'estado' => $estado
-                ]
-            ], JSON_UNESCAPED_UNICODE);
-            break;
+            responder(200, [
+                'sucesso' => true,
+                'mensagem' => 'Estado do dispositivo actualizado.'
+            ]);
 
-        default:
+        case 'sincronizar_central':
+   try {
+    $sync = new SincronizacaoDispositivosBackofficeService();
+    $resultado = $sync->sincronizar();
 
-            http_response_code(400);
+    responder(200, [
+     'sucesso' => true,
+     'mensagem' => 'Dispositivos sincronizados com a Central.',
+     'dados' => $resultado
+    ]);
+   } catch (Throwable $e) {
+    error_log('Erro na sincronizacao de dispositivos com a Central: ' . $e->getMessage());
 
-            echo json_encode([
-                'success' => false,
-                'message' => 'Operação desconhecida.'
-            ], JSON_UNESCAPED_UNICODE);
-            break;
+    responder(503, [
+     'sucesso' => false,
+     'mensagem' => 'Não foi possível contactar a Central. Tente novamente quando a ligação estiver disponível.'
+    ]);
+   }
+  default:
+
+            responder(400, [
+                'sucesso' => false,
+                'mensagem' => 'Operacao desconhecida.'
+            ]);
     }
 
-} catch (InvalidArgumentException $e) {
+} catch (RuntimeException $e) {
 
-    http_response_code(400);
-
-    echo json_encode([
-        'success' => false,
-        'message' => $e->getMessage()
-    ], JSON_UNESCAPED_UNICODE);
+    responder(409, [
+        'sucesso' => false,
+        'mensagem' => $e->getMessage()
+    ]);
 
 } catch (Throwable $e) {
 
-    error_log('Erro API dispositivos: ' . $e->getMessage());
+    error_log(
+        'API dispositivos: ' . $e->getMessage()
+    );
 
-    http_response_code(500);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'Erro interno na gestão dos dispositivos.'
-    ], JSON_UNESCAPED_UNICODE);
+    responder(500, [
+        'sucesso' => false,
+        'mensagem' => 'Erro interno ao processar dispositivos.'
+    ]);
 }
