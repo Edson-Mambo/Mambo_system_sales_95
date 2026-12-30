@@ -229,6 +229,34 @@ class ProcessamentoComandosCentralService
         ];
     }
 
+    /**
+     * Impede reutilizacao de um UUID com dados de comando diferentes.
+     */
+    private function validarCorrespondenciaRegisto(
+        array $existente,
+        string $comandoUuid,
+        string $dispositivoUuid,
+        string $acao
+    ): void {
+
+        $uuidLocal = strtolower(trim((string) ($existente['comando_uuid'] ?? '')));
+        $uuidRecebido = strtolower(trim($comandoUuid));
+
+        $dispositivoLocal = strtolower(trim((string) ($existente['dispositivo_uuid'] ?? '')));
+        $dispositivoRecebido = strtolower(trim($dispositivoUuid));
+
+        $acaoLocal = trim((string) ($existente['acao'] ?? ''));
+
+        if (
+            $uuidLocal !== $uuidRecebido ||
+            $dispositivoLocal !== $dispositivoRecebido ||
+            $acaoLocal !== $acao
+        ) {
+            throw new RuntimeException(
+                'Conflito de idempotencia: o UUID do comando ja esta associado a outro dispositivo ou acao.'
+            );
+        }
+    }
     private function confirmarRegisto(
         array $credenciais,
         array $registo
@@ -287,6 +315,13 @@ class ProcessamentoComandosCentralService
         $existente = $this->obterRegistoLocal($uuid);
 
         if ($existente) {
+            $this->validarCorrespondenciaRegisto(
+                $existente,
+                $uuid,
+                $dispositivoUuid,
+                $acao
+            );
+
             $confirmacao = $this->confirmarRegisto(
                 $credenciais,
                 $existente
@@ -337,6 +372,13 @@ class ProcessamentoComandosCentralService
             if (!$existente) {
                 throw $e;
             }
+
+            $this->validarCorrespondenciaRegisto(
+                $existente,
+                $uuid,
+                $dispositivoUuid,
+                $acao
+            );
 
             $confirmacao = $this->confirmarRegisto(
                 $credenciais,

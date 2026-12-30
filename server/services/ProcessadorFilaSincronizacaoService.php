@@ -43,11 +43,17 @@ class ProcessadorFilaSincronizacaoService
             );
         }
 
-        $codigo = trim((string) $credenciais['codigo_instalacao']);
-        $chave = trim((string) $credenciais['chave_api']);
+        $codigo = trim((string)$credenciais['codigo_instalacao']);
+        $chave = trim((string)$credenciais['chave_api']);
 
-        if ($codigo === '' || strlen($chave) < 32 || strlen($chave) > 128) {
-            throw new RuntimeException('Credenciais da Central inválidas.');
+        if (
+            $codigo === '' ||
+            strlen($chave) < 32 ||
+            strlen($chave) > 128
+        ) {
+            throw new RuntimeException(
+                'Credenciais da Central inválidas.'
+            );
         }
 
         return [
@@ -66,13 +72,12 @@ class ProcessadorFilaSincronizacaoService
             'concluidos' => 0,
             'reagendados' => 0,
             'falhas' => 0,
+            'reservas_perdidas' => 0,
             'ocupado' => false,
             'detalhes' => []
         ];
 
         try {
-            // O método devolverá uma estrutura com sucesso,
-            // ocupado, total e operacoes.
             $reserva = $this->fila->reservarLote($limite);
 
             if (!is_array($reserva)) {
@@ -92,7 +97,6 @@ class ProcessadorFilaSincronizacaoService
                 );
             }
 
-            // CORRECÇÃO: percorrer apenas as operações reservadas.
             $operacoes = $reserva['operacoes'] ?? [];
 
             if (!is_array($operacoes)) {
@@ -104,13 +108,16 @@ class ProcessadorFilaSincronizacaoService
             $resultado['total_reservado'] = count($operacoes);
 
             foreach ($operacoes as $operacao) {
-                $uuid = trim((string) ($operacao['uuid'] ?? ''));
-                $tipo = trim((string) ($operacao['tipo'] ?? ''));
+                $uuid = trim((string)($operacao['uuid'] ?? ''));
+                $tipo = trim((string)($operacao['tipo'] ?? ''));
+                $leaseToken = trim(
+                    (string)($operacao['lease_token'] ?? '')
+                );
 
                 try {
-                    if ($uuid === '') {
+                    if ($uuid === '' || $leaseToken === '') {
                         throw new RuntimeException(
-                            'Operação sem UUID válido.'
+                            'Operação sem UUID ou token de reserva.'
                         );
                     }
 
@@ -118,6 +125,28 @@ class ProcessadorFilaSincronizacaoService
                         throw new RuntimeException(
                             'Operação sem tipo definido.'
                         );
+                    }
+
+                    /*
+                     * Confirmar que esta operação ainda pertence
+                     * a este processo antes de executar a chamada.
+                     */
+                    if (!$this->fila->renovarLease(
+                        $uuid,
+                        $leaseToken,
+                        5
+                    )) {
+                        $resultado['reservas_perdidas']++;
+
+                        $resultado['detalhes'][] = [
+                            'uuid' => $uuid,
+                            'tipo' => $tipo,
+                            'estado' => 'lease_perdido',
+                            'mensagem' =>
+                                'A reserva já não pertence a este processo.'
+                        ];
+
+                        continue;
                     }
 
                     $payload = $operacao['payload'] ?? null;
@@ -137,12 +166,26 @@ class ProcessadorFilaSincronizacaoService
                         );
                     }
 
-                    $this->executarOperacao($tipo, $payload);
+                    $this->executarOperacao($tipo, $payload, $uuid);
 
-                    if (!$this->fila->concluir($uuid)) {
-                        throw new RuntimeException(
-                            'Não foi possível confirmar a conclusão na fila.'
-                        );
+                    /*
+                     * Só o proprietário actual pode concluir.
+                     */
+                    if (!$this->fila->concluir(
+                        $uuid,
+                        $leaseToken
+                    )) {
+                        $resultado['reservas_perdidas']++;
+
+                        $resultado['detalhes'][] = [
+                            'uuid' => $uuid,
+                            'tipo' => $tipo,
+                            'estado' => 'lease_perdido',
+                            'mensagem' =>
+                                'A Central respondeu, mas a reserva expirou ou foi substituída. A operação poderá ser reenviada.'
+                        ];
+
+                        continue;
                     }
 
                     $resultado['concluidos']++;
@@ -155,10 +198,11 @@ class ProcessadorFilaSincronizacaoService
                     ];
 
                 } catch (Throwable $e) {
-                    if ($uuid === '') {
+                    if ($uuid === '' || $leaseToken === '') {
                         $resultado['falhas']++;
 
                         $resultado['detalhes'][] = [
+                            'uuid' => $uuid,
                             'tipo' => $tipo,
                             'estado' => 'erro',
                             'mensagem' => $e->getMessage()
@@ -170,24 +214,36 @@ class ProcessadorFilaSincronizacaoService
                     try {
                         $reagendamento = $this->fila->reagendarFalha(
                             $uuid,
+                            $leaseToken,
                             $e->getMessage()
                         );
 
-                        $estado = (string) (
-                            $reagendamento['estado'] ?? 'pending'
+                        $estado = (string)(
+                            $reagendamento['estado'] ?? 'erro'
                         );
 
-                        if ($estado === 'failed') {
+                        if ($estado === 'lease_perdido') {
+                            $resultado['reservas_perdidas']++;
+
+                        } elseif ($estado === 'failed') {
                             $resultado['falhas']++;
-                        } else {
+
+                        } elseif (
+                            $estado === 'pending' &&
+                            !empty($reagendamento['sucesso'])
+                        ) {
                             $resultado['reagendados']++;
+
+                        } else {
+                            $resultado['falhas']++;
                         }
 
                         $resultado['detalhes'][] = [
                             'uuid' => $uuid,
                             'tipo' => $tipo,
                             'estado' => $estado,
-                            'mensagem' => $e->getMessage()
+                            'mensagem' => $reagendamento['mensagem']
+                                ?? $e->getMessage()
                         ];
 
                     } catch (Throwable $erroFila) {
@@ -213,11 +269,16 @@ class ProcessadorFilaSincronizacaoService
 
     private function executarOperacao(
         string $tipo,
-        array $payload
+        array $payload,
+        string $uuidOperacao
     ): void {
         switch ($tipo) {
             case 'dispositivos_snapshot':
-                $this->sincronizarDispositivos($payload);
+                $this->sincronizarDispositivos($payload, $uuidOperacao);
+                break;
+
+            case 'instalacao_metadados':
+                $this->sincronizarMetadados($payload, $uuidOperacao);
                 break;
 
             default:
@@ -226,8 +287,7 @@ class ProcessadorFilaSincronizacaoService
                 );
         }
     }
-
-    private function sincronizarDispositivos(array $payload): void
+    private function sincronizarDispositivos(array $payload, string $uuidOperacao): void
     {
         $dispositivos = $payload['dispositivos'] ?? null;
 
@@ -262,7 +322,79 @@ class ProcessadorFilaSincronizacaoService
         $this->central->sincronizarDispositivos(
             $credenciais['codigo_instalacao'],
             $credenciais['chave_api'],
-            $dispositivos
+            $dispositivos,
+            $uuidOperacao
+        );
+    }
+
+    private function sincronizarMetadados(array $payload, string $uuidOperacao): void
+    {
+        $metadados = $payload['metadados'] ?? null;
+
+        if (!is_array($metadados)) {
+            throw new RuntimeException(
+                'Metadados da instalação inexistentes ou inválidos.'
+            );
+        }
+
+        $campos = [
+            'nome_computador' => 150,
+            'sistema_operativo' => 100,
+            'versao_sistema' => 50
+        ];
+
+        foreach ($campos as $campo => $limite) {
+            if (
+                !isset($metadados[$campo]) ||
+                !is_string($metadados[$campo]) ||
+                trim($metadados[$campo]) === '' ||
+                strlen(trim($metadados[$campo])) > $limite
+            ) {
+                throw new RuntimeException(
+                    'Metadado obrigatório inválido: ' . $campo
+                );
+            }
+
+            $metadados[$campo] = trim($metadados[$campo]);
+        }
+
+        if (isset($metadados['ip_tailscale'])) {
+            $ip = $metadados['ip_tailscale'];
+
+            if ($ip !== null && !is_string($ip)) {
+                throw new RuntimeException(
+                    'IP Tailscale inválido.'
+                );
+            }
+
+            if (is_string($ip)) {
+                $ip = trim($ip);
+
+                if (
+                    $ip !== '' &&
+                    (
+                        strlen($ip) > 45 ||
+                        !filter_var($ip, FILTER_VALIDATE_IP)
+                    )
+                ) {
+                    throw new RuntimeException(
+                        'IP Tailscale inválido.'
+                    );
+                }
+
+                $metadados['ip_tailscale'] = $ip === ''
+                    ? null
+                    : $ip;
+            }
+        }
+
+        $credenciais = $this->carregarCredenciais();
+
+        $this->central->sincronizarMetadados(
+            $credenciais['codigo_instalacao'],
+            $credenciais['chave_api'],
+            $metadados,
+            $uuidOperacao
         );
     }
 }

@@ -39,6 +39,45 @@ class CentralLicencaService
         ];
     }
 
+    private function validarOperacaoUuid(?string $uuid): string
+    {
+        if ($uuid === null || trim($uuid) === '') {
+            return $this->gerarUuid();
+        }
+
+        $uuid = trim($uuid);
+
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+            $uuid
+        )) {
+            throw new InvalidArgumentException(
+                'UUID da operacao invalido.'
+            );
+        }
+
+        return strtolower($uuid);
+    }
+
+    private function gerarUuid(): string
+    {
+        $bytes = random_bytes(16);
+
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+        $hex = bin2hex($bytes);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 12, 4),
+            substr($hex, 16, 4),
+            substr($hex, 20, 12)
+        );
+    }
+
     private function enviarPedido(
         string $endpoint,
         array $dados
@@ -120,7 +159,8 @@ class CentralLicencaService
     public function sincronizarDispositivos(
         string $codigoInstalacao,
         string $chaveApi,
-        array $dispositivos
+        array $dispositivos,
+        ?string $operacaoUuid = null
     ): array {
 
         if (!array_is_list($dispositivos) || count($dispositivos) > 100) {
@@ -133,6 +173,9 @@ class CentralLicencaService
             $codigoInstalacao,
             $chaveApi
         );
+
+        $pedido['operacao_uuid'] =
+            $this->validarOperacaoUuid($operacaoUuid);
 
         $pedido['dispositivos'] = $dispositivos;
 
@@ -233,6 +276,81 @@ class CentralLicencaService
         if (($dados['confirmado'] ?? false) !== true) {
             throw new RuntimeException(
                 'A Central nao confirmou o resultado do comando.'
+            );
+        }
+
+        return $dados;
+    }
+
+    /**
+     * Envia os metadados desta instalacao para a Central.
+     */
+    public function sincronizarMetadados(
+        string $codigoInstalacao,
+        string $chaveApi,
+        array $metadados,
+        ?string $operacaoUuid = null
+    ): array {
+
+        $camposObrigatorios = [
+            'nome_computador' => 150,
+            'sistema_operativo' => 100,
+            'versao_sistema' => 50
+        ];
+
+        foreach ($camposObrigatorios as $campo => $limite) {
+            if (
+                !isset($metadados[$campo]) ||
+                !is_string($metadados[$campo]) ||
+                trim($metadados[$campo]) === '' ||
+                strlen(trim($metadados[$campo])) > $limite
+            ) {
+                throw new InvalidArgumentException(
+                    'Metadado invalido: ' . $campo
+                );
+            }
+
+            $metadados[$campo] = trim($metadados[$campo]);
+        }
+
+        if (isset($metadados['ip_tailscale'])) {
+            if (
+                $metadados['ip_tailscale'] !== null &&
+                !is_string($metadados['ip_tailscale'])
+            ) {
+                throw new InvalidArgumentException(
+                    'IP Tailscale invalido.'
+                );
+            }
+
+            if (is_string($metadados['ip_tailscale'])) {
+                $metadados['ip_tailscale'] =
+                    trim($metadados['ip_tailscale']);
+
+                if ($metadados['ip_tailscale'] === '') {
+                    $metadados['ip_tailscale'] = null;
+                }
+            }
+        }
+
+        $pedido = $this->prepararPedido(
+            $codigoInstalacao,
+            $chaveApi
+        );
+
+        $pedido['operacao_uuid'] =
+            $this->validarOperacaoUuid($operacaoUuid);
+
+        $pedido['metadados'] = $metadados;
+
+        $dados = $this->enviarPedido(
+            'api/instalacoes/sincronizar_metadados.php',
+            $pedido
+        );
+
+        if (($dados['sincronizado'] ?? false) !== true) {
+            throw new RuntimeException(
+                'A Central nao confirmou a sincronizacao dos metadados.'
             );
         }
 

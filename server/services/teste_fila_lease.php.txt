@@ -1,0 +1,86 @@
+
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/services/FilaSincronizacaoService.php';
+
+header('Content-Type: text/plain; charset=utf-8');
+
+$pdo = Database::conectar();
+$fila = new FilaSincronizacaoService($pdo);
+
+$uuid = sprintf(
+    '%s-%s-4%s-%s%s-%s',
+    bin2hex(random_bytes(4)),
+    bin2hex(random_bytes(2)),
+    bin2hex(random_bytes(2)),
+    dechex(random_int(8, 11)),
+    bin2hex(random_bytes(1)),
+    bin2hex(random_bytes(6))
+);
+
+echo "===== TESTE DE LEASE =====\n";
+
+try {
+    $adicionado = $fila->adicionar(
+        'teste_lease',
+        ['teste' => true],
+        $uuid,
+        3
+    );
+
+    echo "Operação adicionada: " . $adicionado['uuid'] . "\n";
+
+    $reserva = $fila->reservarLote(1, 5);
+
+    if (empty($reserva['sucesso']) ||
+        empty($reserva['operacoes'][0])) {
+        throw new RuntimeException(
+            'Não foi possível reservar a operação.'
+        );
+    }
+
+    $operacao = $reserva['operacoes'][0];
+
+    echo "Estado reservado: processing\n";
+    echo "Token atribuído: " .
+        (!empty($operacao['lease_token']) ? 'SIM' : 'NÃO') . "\n";
+
+    $tokenFalso = sprintf(
+        '%s-%s-4%s-%s%s-%s',
+        bin2hex(random_bytes(4)),
+        bin2hex(random_bytes(2)),
+        bin2hex(random_bytes(2)),
+        dechex(random_int(8, 11)),
+        bin2hex(random_bytes(1)),
+        bin2hex(random_bytes(6))
+    );
+
+    $conclusaoFalsa = $fila->concluir(
+        $uuid,
+        $tokenFalso
+    );
+
+    echo "Conclusão com token falso: " .
+        ($conclusaoFalsa ? 'ACEITE' : 'REJEITADA') . "\n";
+
+    $conclusaoReal = $fila->concluir(
+        $uuid,
+        $operacao['lease_token']
+    );
+
+    echo "Conclusão com token correcto: " .
+        ($conclusaoReal ? 'ACEITE' : 'REJEITADA') . "\n";
+
+    echo "\n===== RESULTADO =====\n";
+
+    if (!$conclusaoFalsa && $conclusaoReal) {
+        echo "SUCESSO: protecção de lease funcional.\n";
+    } else {
+        echo "FALHA: comportamento inesperado.\n";
+    }
+
+} catch (Throwable $e) {
+    echo "ERRO: " . $e->getMessage() . "\n";
+}

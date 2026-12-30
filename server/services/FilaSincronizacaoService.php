@@ -4,8 +4,8 @@ declare(strict_types=1);
 /**
  * Gestão da fila de sincronização offline do Back Office.
  *
- * Não executa chamadas à Central. Gere apenas a persistência,
- * reserva, conclusão e reagendamento das operações.
+ * Gere persistência, reserva, conclusão e reagendamento.
+ * Cada reserva possui um lease_token exclusivo.
  */
 class FilaSincronizacaoService
 {
@@ -19,7 +19,6 @@ class FilaSincronizacaoService
 
     /**
      * Adiciona uma operação à fila.
-     * O UUID pode ser fornecido pelo chamador para garantir idempotência.
      */
     public function adicionar(
         string $tipo,
@@ -30,35 +29,54 @@ class FilaSincronizacaoService
         $tipo = trim($tipo);
 
         if ($tipo === '' || strlen($tipo) > 50) {
-            throw new InvalidArgumentException('Tipo de sincronização inválido.');
+            throw new InvalidArgumentException(
+                'Tipo de sincronização inválido.'
+            );
         }
 
         if ($maxTentativas < 1 || $maxTentativas > 100) {
-            throw new InvalidArgumentException('Limite de tentativas inválido.');
+            throw new InvalidArgumentException(
+                'Limite de tentativas inválido.'
+            );
         }
 
         $uuid = $uuid ?? $this->gerarUuid();
 
-        if (!preg_match(
-            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
-            $uuid
-        )) {
-            throw new InvalidArgumentException('UUID da operação inválido.');
+        if (!$this->uuidValido($uuid)) {
+            throw new InvalidArgumentException(
+                'UUID da operação inválido.'
+            );
         }
 
         $json = json_encode(
             $payload,
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+            JSON_UNESCAPED_UNICODE |
+            JSON_UNESCAPED_SLASHES |
+            JSON_THROW_ON_ERROR
         );
 
         $stmt = $this->pdo->prepare("
-            INSERT INTO sync_queue
-                (uuid, tipo, payload, status, tentativas, max_tentativas,
-                 proxima_tentativa, created_at)
-            VALUES
-                (:uuid, :tipo, :payload, 'pending', 0, :max_tentativas,
-                 NOW(), NOW())
-            ON DUPLICATE KEY UPDATE uuid = VALUES(uuid)
+            INSERT INTO sync_queue (
+                uuid,
+                tipo,
+                payload,
+                status,
+                tentativas,
+                max_tentativas,
+                proxima_tentativa,
+                created_at
+            ) VALUES (
+                :uuid,
+                :tipo,
+                :payload,
+                'pending',
+                0,
+                :max_tentativas,
+                NOW(),
+                NOW()
+            )
+            ON DUPLICATE KEY UPDATE
+                uuid = VALUES(uuid)
         ");
 
         $stmt->execute([
@@ -76,21 +94,30 @@ class FilaSincronizacaoService
     }
 
     /**
-     * Reserva um lote para processamento.
-     * Operações com reserva expirada podem ser recuperadas.
+     * Reserva um lote de operações.
+     *
+     * Cada operação recebe um token exclusivo.
      */
-    public function reservarLote(int $limite = 10, int $leaseMinutos = 5): array
-    {
+    public function reservarLote(
+        int $limite = 10,
+        int $leaseMinutos = 5
+    ): array {
         $limite = max(1, min(50, $limite));
         $leaseMinutos = max(1, min(30, $leaseMinutos));
 
-        $lock = $this->pdo->prepare("SELECT GET_LOCK(:nome, 0)");
-        $lock->execute([':nome' => $this->lockName]);
+        $lock = $this->pdo->prepare(
+            "SELECT GET_LOCK(:nome, 0)"
+        );
+
+        $lock->execute([
+            ':nome' => $this->lockName
+        ]);
 
         if ((int)$lock->fetchColumn() !== 1) {
             return [
                 'sucesso' => false,
                 'ocupado' => true,
+                'total' => 0,
                 'operacoes' => []
             ];
         }
@@ -98,6 +125,7 @@ class FilaSincronizacaoService
         try {
             $this->pdo->beginTransaction();
 
+            // Encerrar operações cujo limite de tentativas terminou.
             $this->pdo->exec("
                 UPDATE sync_queue
                 SET status = 'failed',
@@ -105,16 +133,26 @@ class FilaSincronizacaoService
                         ultimo_erro,
                         'Limite de tentativas atingido.'
                     ),
-                    lease_ate = NULL
+                    lease_ate = NULL,
+                    lease_token = NULL
                 WHERE tentativas >= max_tentativas
                   AND (
                     status = 'pending'
-                    OR (status = 'processing' AND lease_ate < NOW())
+                    OR (
+                        status = 'processing'
+                        AND lease_ate < NOW()
+                    )
                   )
             ");
 
             $stmt = $this->pdo->query("
-                SELECT id, uuid, tipo, payload, tentativas, max_tentativas
+                SELECT
+                    id,
+                    uuid,
+                    tipo,
+                    payload,
+                    tentativas,
+                    max_tentativas
                 FROM sync_queue
                 WHERE tentativas < max_tentativas
                   AND (
@@ -132,7 +170,7 @@ class FilaSincronizacaoService
                     )
                   )
                 ORDER BY created_at ASC, id ASC
-                LIMIT $limite
+                LIMIT {$limite}
                 FOR UPDATE
             ");
 
@@ -142,28 +180,50 @@ class FilaSincronizacaoService
                 UPDATE sync_queue
                 SET status = 'processing',
                     tentativas = tentativas + 1,
-                    lease_ate = DATE_ADD(NOW(), INTERVAL :lease MINUTE),
+                    lease_ate = DATE_ADD(
+                        NOW(),
+                        INTERVAL :lease MINUTE
+                    ),
+                    lease_token = :lease_token,
                     ultimo_erro = NULL
                 WHERE id = :id
+                  AND (
+                    status = 'pending'
+                    OR (
+                        status = 'processing'
+                        AND lease_ate < NOW()
+                    )
+                  )
             ");
 
             foreach ($operacoes as &$operacao) {
+                $token = $this->gerarUuid();
+
                 $actualizar->execute([
                     ':lease' => $leaseMinutos,
+                    ':lease_token' => $token,
                     ':id' => $operacao['id']
                 ]);
 
-                $operacao['tentativas'] = (int)$operacao['tentativas'] + 1;
-
-                if (isset($operacao['payload'])) {
-                    $operacao['payload'] = json_decode(
-                        $operacao['payload'],
-                        true,
-                        512,
-                        JSON_THROW_ON_ERROR
+                if ($actualizar->rowCount() !== 1) {
+                    throw new RuntimeException(
+                        'Não foi possível reservar a operação.'
                     );
                 }
+
+                $operacao['tentativas'] =
+                    (int)$operacao['tentativas'] + 1;
+
+                $operacao['lease_token'] = $token;
+
+                $operacao['payload'] = json_decode(
+                    (string)$operacao['payload'],
+                    true,
+                    512,
+                    JSON_THROW_ON_ERROR
+                );
             }
+
             unset($operacao);
 
             $this->pdo->commit();
@@ -174,71 +234,193 @@ class FilaSincronizacaoService
                 'total' => count($operacoes),
                 'operacoes' => $operacoes
             ];
+
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+
             throw $e;
+
         } finally {
-            $release = $this->pdo->prepare("SELECT RELEASE_LOCK(:nome)");
-            $release->execute([':nome' => $this->lockName]);
+            $release = $this->pdo->prepare(
+                "SELECT RELEASE_LOCK(:nome)"
+            );
+
+            $release->execute([
+                ':nome' => $this->lockName
+            ]);
         }
     }
 
     /**
-     * Marca uma operação como concluída.
+     * Renova o prazo de uma reserva.
+     *
+     * Só o proprietário actual pode renovar.
      */
-    public function concluir(string $uuid): bool
-    {
+    public function renovarLease(
+        string $uuid,
+        string $leaseToken,
+        int $leaseMinutos = 5
+    ): bool {
+        $leaseMinutos = max(1, min(30, $leaseMinutos));
+
+        if (!$this->uuidValido($uuid) ||
+            !$this->uuidValido($leaseToken)) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare("
+            UPDATE sync_queue
+            SET lease_ate = DATE_ADD(
+                NOW(),
+                INTERVAL :lease MINUTE
+            )
+            WHERE uuid = :uuid
+              AND lease_token = :lease_token
+              AND status = 'processing'
+              AND lease_ate >= NOW()
+        ");
+
+        $stmt->execute([
+            ':lease' => $leaseMinutos,
+            ':uuid' => $uuid,
+            ':lease_token' => $leaseToken
+        ]);
+
+        if ($stmt->rowCount() === 1) {
+            return true;
+        }
+
+        /*
+         * MySQL pode devolver rowCount() = 0 quando o UPDATE
+         * encontra a linha, mas o lease já tem exactamente
+         * o mesmo valor (execução no mesmo segundo).
+         * Confirmar a propriedade da reserva antes de declarar
+         * que o lease foi perdido.
+         */
+        $verificar = $this->pdo->prepare("
+            SELECT 1
+            FROM sync_queue
+            WHERE uuid = :uuid
+              AND lease_token = :lease_token
+              AND status = 'processing'
+              AND lease_ate >= NOW()
+            LIMIT 1
+        ");
+
+        $verificar->execute([
+            ':uuid' => $uuid,
+            ':lease_token' => $leaseToken
+        ]);
+
+        return $verificar->fetchColumn() !== false;
+    }
+
+    /**
+     * Conclui uma operação.
+     *
+     * Exige o token da reserva actual.
+     */
+    public function concluir(
+        string $uuid,
+        string $leaseToken
+    ): bool {
+        if (!$this->uuidValido($uuid) ||
+            !$this->uuidValido($leaseToken)) {
+            return false;
+        }
+
         $stmt = $this->pdo->prepare("
             UPDATE sync_queue
             SET status = 'completed',
                 processado_em = NOW(),
                 lease_ate = NULL,
+                lease_token = NULL,
                 ultimo_erro = NULL
             WHERE uuid = :uuid
+              AND lease_token = :lease_token
               AND status = 'processing'
+              AND lease_ate >= NOW()
         ");
 
-        $stmt->execute([':uuid' => $uuid]);
+        $stmt->execute([
+            ':uuid' => $uuid,
+            ':lease_token' => $leaseToken
+        ]);
 
         return $stmt->rowCount() === 1;
     }
 
     /**
-     * Regista uma falha e agenda nova tentativa com espera progressiva.
+     * Reagenda uma operação após falha.
+     *
+     * Um processo antigo não pode alterar uma reserva
+     * que já pertence a outro worker.
      */
-    public function reagendarFalha(string $uuid, string $erro): array
-    {
+    public function reagendarFalha(
+        string $uuid,
+        string $leaseToken,
+        string $erro
+    ): array {
+        if (!$this->uuidValido($uuid) ||
+            !$this->uuidValido($leaseToken)) {
+            return [
+                'sucesso' => false,
+                'estado' => 'lease_invalido',
+                'mensagem' => 'Identificação da reserva inválida.'
+            ];
+        }
+
         $this->pdo->beginTransaction();
 
         try {
             $stmt = $this->pdo->prepare("
-                SELECT tentativas, max_tentativas, status
+                SELECT
+                    tentativas,
+                    max_tentativas,
+                    status,
+                    lease_token,
+                    lease_ate
                 FROM sync_queue
                 WHERE uuid = :uuid
                 FOR UPDATE
             ");
-            $stmt->execute([':uuid' => $uuid]);
+
+            $stmt->execute([
+                ':uuid' => $uuid
+            ]);
+
             $operacao = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$operacao) {
-                throw new RuntimeException('Operação não encontrada na fila.');
+                throw new RuntimeException(
+                    'Operação não encontrada na fila.'
+                );
             }
 
-            if ($operacao['status'] === 'completed' ||
-                $operacao['status'] === 'failed') {
+            if (
+                $operacao['status'] !== 'processing' ||
+                !hash_equals(
+                    (string)$operacao['lease_token'],
+                    $leaseToken
+                ) ||
+                $operacao['lease_ate'] === null ||
+                strtotime((string)$operacao['lease_ate']) < time()
+            ) {
                 $this->pdo->commit();
 
                 return [
                     'sucesso' => false,
-                    'estado' => $operacao['status'],
-                    'mensagem' => 'A operação já se encontra num estado final.'
+                    'estado' => 'lease_perdido',
+                    'mensagem' =>
+                        'A reserva já não pertence a este processo.'
                 ];
             }
 
             $tentativas = (int)$operacao['tentativas'];
             $maximo = (int)$operacao['max_tentativas'];
+
             $erro = mb_substr($erro, 0, 60000);
 
             if ($tentativas >= $maximo) {
@@ -246,17 +428,22 @@ class FilaSincronizacaoService
                     UPDATE sync_queue
                     SET status = 'failed',
                         ultimo_erro = :erro,
-                        lease_ate = NULL
+                        lease_ate = NULL,
+                        lease_token = NULL
                     WHERE uuid = :uuid
+                      AND lease_token = :lease_token
+                      AND status = 'processing'
                 ");
 
                 $update->execute([
                     ':erro' => $erro,
-                    ':uuid' => $uuid
+                    ':uuid' => $uuid,
+                    ':lease_token' => $leaseToken
                 ]);
 
                 $estado = 'failed';
                 $espera = null;
+
             } else {
                 $espera = min(
                     3600,
@@ -267,18 +454,31 @@ class FilaSincronizacaoService
                     UPDATE sync_queue
                     SET status = 'pending',
                         ultimo_erro = :erro,
-                        proxima_tentativa = DATE_ADD(NOW(), INTERVAL :espera SECOND),
-                        lease_ate = NULL
+                        proxima_tentativa = DATE_ADD(
+                            NOW(),
+                            INTERVAL :espera SECOND
+                        ),
+                        lease_ate = NULL,
+                        lease_token = NULL
                     WHERE uuid = :uuid
+                      AND lease_token = :lease_token
+                      AND status = 'processing'
                 ");
 
                 $update->execute([
                     ':erro' => $erro,
                     ':espera' => $espera,
-                    ':uuid' => $uuid
+                    ':uuid' => $uuid,
+                    ':lease_token' => $leaseToken
                 ]);
 
                 $estado = 'pending';
+            }
+
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException(
+                    'Não foi possível actualizar a operação.'
+                );
             }
 
             $this->pdo->commit();
@@ -290,19 +490,35 @@ class FilaSincronizacaoService
                 'tentativas' => $tentativas,
                 'max_tentativas' => $maximo
             ];
+
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+
             throw $e;
         }
+    }
+
+    private function uuidValido(string $uuid): bool
+    {
+        return (bool)preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+            $uuid
+        );
     }
 
     private function gerarUuid(): string
     {
         $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+        $bytes[6] = chr(
+            (ord($bytes[6]) & 0x0f) | 0x40
+        );
+
+        $bytes[8] = chr(
+            (ord($bytes[8]) & 0x3f) | 0x80
+        );
 
         $hex = bin2hex($bytes);
 
