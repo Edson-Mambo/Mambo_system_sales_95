@@ -1,0 +1,785 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261231233311
+Username: BREEZY-DL-95\Breezy Mambo
+RunAs User: BREEZY-DL-95\Breezy Mambo
+Configuration Name: 
+Machine: BREEZY-DL-95 (Microsoft Windows NT 10.0.18362.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Process ID: 14288
+PSVersion: 5.1.18362.1
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.18362.1
+BuildVersion: 10.0.18362.1
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\xampp\htdocs\Mambo_system_sales_95\backups\sincronizacao\AUDITORIA_PENDENCIAS_2.txt
+
+========== 1. FECHO DE CAIXA ==========
+
+----- public/caixa_session.php -----
+<?php
+
+function abrirCaixaSessao($caixa_id, $abertura_id) {
+    $_SESSION['caixa_id'] = $caixa_id;
+    $_SESSION['abertura_id'] = $abertura_id;
+}
+
+function fecharCaixaSessao() {
+    unset($_SESSION['caixa_id'], $_SESSION['abertura_id']);
+}
+
+function caixaAberto() {
+    return !empty($_SESSION['caixa_id']) && !empty($_SESSION['abertura_id']);
+}
+
+/**
+ * Verifica se o utilizador pode utilizar o caixa.
+ */
+function podeAcessarCaixa() {
+
+    if (empty($_SESSION['usuario_id'])) {
+        return false;
+    }
+
+    $nivel = strtolower(trim($_SESSION['nivel'] ?? ''));
+
+    return in_array($nivel, [
+        'admin',
+        'administrador',
+        'gerente',
+        'supervisor',
+        'caixa'
+    ]);
+}
+
+----- client/sync/queue_processor.php -----
+<?php
+
+require_once __DIR__ . '/../config/database.php';
+
+$db = new PDO("sqlite:" . __DIR__ . "/../localdb/mambo_local.db");
+$server = Database::conectar();
+
+$queue = $db->query("SELECT * FROM sync_queue WHERE status='pending'")->fetchAll(PDO::FETCH_ASSOC);
+
+foreach ($queue as $item) {
+
+    $payload = json_decode($item['payload'], true);
+
+    try {
+
+        if ($item['tipo'] === 'venda') {
+
+            $stmt = $server->prepare("
+                INSERT INTO vendas (id, total, created_at)
+                VALUES (?, ?, datetime('now'))
+            ");
+
+            $stmt->execute([
+                $payload['venda_id'],
+                $payload['total']
+            ]);
+        }
+
+        $update = $db->prepare("UPDATE sync_queue SET status='done' WHERE id=?");
+        $update->execute([$item['id']]);
+
+    } catch (Exception $e) {
+        // mantÃ©m pendente
+    }
+}
+
+----- client/pos/ajax/buscar_cliente.php -----
+<?php
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../../../server/services/ClienteService.php';
+
+$termo = trim($_GET['termo'] ?? '');
+
+if (strlen($termo) < 2) {
+    echo json_encode([]);
+    exit;
+}
+
+$service  = new ClienteService();
+$clientes = $service->buscar($termo);
+
+echo json_encode($clientes ?: []);
+
+----- server/services/ClienteService.php -----
+<?php
+
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../helpers/uuid.php';
+
+class ClienteService {
+
+    private $pdo;
+
+    public function __construct() {
+        $this->pdo = Database::conectar();
+    }
+
+    /**
+     * Buscar clientes por nome ou telefone
+     */
+    public function buscar($termo) {
+
+        $stmt = $this->pdo->prepare("
+            SELECT id, nome, apelido, telefone, email
+            FROM clientes
+            WHERE nome LIKE ?
+               OR apelido LIKE ?
+               OR telefone LIKE ?
+            ORDER BY nome ASC
+            LIMIT 20
+        ");
+
+        $like = "%$termo%";
+
+        $stmt->execute([$like, $like, $like]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Buscar cliente por ID
+     */
+    public function getById($id) {
+
+        $stmt = $this->pdo->prepare("
+            SELECT * FROM clientes WHERE id = ? LIMIT 1
+        ");
+
+        $stmt->execute([$id]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Criar cliente
+     */
+    public function criar($data) {
+
+        $uuid = mamboGerarUuidV4();
+
+        $stmt = $this->pdo->prepare("
+            INSERT INTO clientes (uuid, nome, apelido, telefone, email, morada)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ");
+
+        $stmt->execute([
+            $uuid,
+            $data['nome'],
+            $data['apelido'] ?? null,
+            $data['telefone'],
+            $data['email'] ?? null,
+            $data['morada'] ?? null
+        ]);
+
+        return $this->pdo->lastInsertId();
+    }
+}
+
+========== 2. AUDITORIA SQLITE LOCAL ==========
+
+--- TABELAS SQLITE ---
+
+### armazens
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+codigo | TEXT | NOT NULL=1 | DEFAULT=NULL
+nome | TEXT | NOT NULL=1 | DEFAULT=NULL
+descricao | TEXT | NOT NULL=0 | DEFAULT=NULL
+localizacao | TEXT | NOT NULL=0 | DEFAULT=NULL
+principal | INTEGER | NOT NULL=1 | DEFAULT=0
+ativo | INTEGER | NOT NULL=1 | DEFAULT=1
+created_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=1 | DEFAULT=0
+TOTAL: 1
+
+### autorizacoes_stock_negativo
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+venda_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+venda_uuid | TEXT | NOT NULL=0 | DEFAULT=NULL
+dispositivo_uuid | TEXT | NOT NULL=0 | DEFAULT=NULL
+armazem_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+produto_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+operador_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+autorizador_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+stock_disponivel | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+quantidade_solicitada | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+quantidade_em_falta | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+motivo | TEXT | NOT NULL=0 | DEFAULT=NULL
+origem | TEXT | NOT NULL=1 | DEFAULT=NULL
+estado | TEXT | NOT NULL=1 | DEFAULT='pendente_sync'
+pin_validado | INTEGER | NOT NULL=1 | DEFAULT=0
+created_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+sincronizado_em | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=1 | DEFAULT=0
+TOTAL: 0
+
+### caixa_movimentos
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+sessao_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+usuario_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+tipo | TEXT | NOT NULL=1 | DEFAULT=NULL
+valor | REAL | NOT NULL=1 | DEFAULT=NULL
+motivo | TEXT | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 0
+
+### caixa_sessoes
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+usuario_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+saldo_inicial | REAL | NOT NULL=0 | DEFAULT=0
+saldo_final | REAL | NOT NULL=0 | DEFAULT=NULL
+aberto_em | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+fechado_em | TEXT | NOT NULL=0 | DEFAULT=NULL
+observacao | TEXT | NOT NULL=0 | DEFAULT=NULL
+status | TEXT | NOT NULL=0 | DEFAULT='aberta'
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 1
+
+### carrinho
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+produto_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+quantidade | REAL | NOT NULL=0 | DEFAULT=1
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+TOTAL: 0
+
+### categorias
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+nome | TEXT | NOT NULL=1 | DEFAULT=NULL
+descricao | TEXT | NOT NULL=0 | DEFAULT=NULL
+cor | TEXT | NOT NULL=0 | DEFAULT=NULL
+icone | TEXT | NOT NULL=0 | DEFAULT=NULL
+ativa | INTEGER | NOT NULL=0 | DEFAULT=1
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 7
+
+### clientes
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+nome | TEXT | NOT NULL=1 | DEFAULT=NULL
+contacto | TEXT | NOT NULL=0 | DEFAULT=NULL
+email | TEXT | NOT NULL=0 | DEFAULT=NULL
+nif | TEXT | NOT NULL=0 | DEFAULT=NULL
+endereco | TEXT | NOT NULL=0 | DEFAULT=NULL
+limite_credito | REAL | NOT NULL=0 | DEFAULT=0
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 0
+
+### configuracoes
+chave | TEXT | NOT NULL=0 | DEFAULT=NULL
+valor | TEXT | NOT NULL=0 | DEFAULT=NULL
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+TOTAL: 16
+
+### devolucao_itens
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+devolucao_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+venda_item_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+quantidade | REAL | NOT NULL=0 | DEFAULT=1
+preco | REAL | NOT NULL=0 | DEFAULT=0
+subtotal | REAL | NOT NULL=0 | DEFAULT=0
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 0
+
+### devolucoes
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+venda_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+usuario_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+motivo | TEXT | NOT NULL=0 | DEFAULT=NULL
+total | REAL | NOT NULL=0 | DEFAULT=0
+status | TEXT | NOT NULL=0 | DEFAULT='pendente'
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 0
+
+### estoque_armazem
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+armazem_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+produto_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+quantidade | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=0
+created_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+sync_status | INTEGER | NOT NULL=1 | DEFAULT=0
+TOTAL: 2
+
+### licencas_local
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+instalacao_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+codigo_instalacao | TEXT | NOT NULL=1 | DEFAULT=NULL
+licenca_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+codigo_licenca | TEXT | NOT NULL=1 | DEFAULT=NULL
+tipo | TEXT | NOT NULL=1 | DEFAULT=NULL
+estado | TEXT | NOT NULL=1 | DEFAULT=NULL
+inicio_utc | TEXT | NOT NULL=1 | DEFAULT=NULL
+validade_utc | TEXT | NOT NULL=1 | DEFAULT=NULL
+licenca_assinada | TEXT | NOT NULL=1 | DEFAULT=NULL
+ultima_consulta_utc | TEXT | NOT NULL=1 | DEFAULT=NULL
+ultima_validacao_utc | TEXT | NOT NULL=0 | DEFAULT=NULL
+criado_em | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+atualizado_em | TEXT | NOT NULL=0 | DEFAULT=NULL
+TOTAL: 0
+
+### logs
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+tipo | TEXT | NOT NULL=0 | DEFAULT=NULL
+nivel | TEXT | NOT NULL=0 | DEFAULT='info'
+mensagem | TEXT | NOT NULL=0 | DEFAULT=NULL
+detalhe | TEXT | NOT NULL=0 | DEFAULT=NULL
+usuario_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+TOTAL: 0
+
+### movimentos_estoque
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+armazem_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+produto_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+tipo | TEXT | NOT NULL=1 | DEFAULT=NULL
+quantidade | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+saldo_anterior | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+saldo_posterior | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+referencia_tipo | TEXT | NOT NULL=0 | DEFAULT=NULL
+referencia_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+referencia_uuid | TEXT | NOT NULL=0 | DEFAULT=NULL
+observacao | TEXT | NOT NULL=0 | DEFAULT=NULL
+usuario_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+autorizado_por | INTEGER | NOT NULL=0 | DEFAULT=NULL
+dispositivo_uuid | TEXT | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+sync_status | INTEGER | NOT NULL=1 | DEFAULT=0
+TOTAL: 7
+
+### produtos
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+nome | TEXT | NOT NULL=1 | DEFAULT=NULL
+codigo_barra | TEXT | NOT NULL=0 | DEFAULT=NULL
+descricao | TEXT | NOT NULL=0 | DEFAULT=NULL
+preco | REAL | NOT NULL=0 | DEFAULT=0
+custo | REAL | NOT NULL=0 | DEFAULT=0
+unidade | TEXT | NOT NULL=0 | DEFAULT='un'
+categoria_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+estoque | REAL | NOT NULL=0 | DEFAULT=0
+estoque_minimo | REAL | NOT NULL=0 | DEFAULT=0
+imagem | TEXT | NOT NULL=0 | DEFAULT=NULL
+ativo | INTEGER | NOT NULL=0 | DEFAULT=1
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 2
+
+### sqlite_sequence
+name |  | NOT NULL=0 | DEFAULT=NULL
+seq |  | NOT NULL=0 | DEFAULT=NULL
+TOTAL: 9
+
+### sync_meta
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+key | TEXT | NOT NULL=0 | DEFAULT=NULL
+value | TEXT | NOT NULL=0 | DEFAULT=NULL
+TOTAL: 1
+
+### sync_queue
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+table_name | TEXT | NOT NULL=1 | DEFAULT=NULL
+record_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=0 | DEFAULT=NULL
+operation | TEXT | NOT NULL=1 | DEFAULT=NULL
+payload | TEXT | NOT NULL=1 | DEFAULT=NULL
+payload_hash | TEXT | NOT NULL=0 | DEFAULT=NULL
+prioridade | INTEGER | NOT NULL=0 | DEFAULT=5
+status | TEXT | NOT NULL=0 | DEFAULT='pending'
+tentativas | INTEGER | NOT NULL=0 | DEFAULT=0
+max_tentativas | INTEGER | NOT NULL=0 | DEFAULT=5
+erro | TEXT | NOT NULL=0 | DEFAULT=NULL
+sincronizado_em | TEXT | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+TOTAL: 18
+
+### transferencias_estoque
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+codigo | TEXT | NOT NULL=1 | DEFAULT=NULL
+armazem_origem_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+armazem_destino_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+estado | TEXT | NOT NULL=1 | DEFAULT='rascunho'
+observacao | TEXT | NOT NULL=0 | DEFAULT=NULL
+criado_por | INTEGER | NOT NULL=0 | DEFAULT=NULL
+enviado_por | INTEGER | NOT NULL=0 | DEFAULT=NULL
+recebido_por | INTEGER | NOT NULL=0 | DEFAULT=NULL
+cancelado_por | INTEGER | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+sync_status | INTEGER | NOT NULL=1 | DEFAULT=0
+TOTAL: 0
+
+### transferencias_estoque_itens
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+transferencia_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+produto_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+quantidade_enviada | NUMERIC(14,3) | NOT NULL=1 | DEFAULT=NULL
+quantidade_recebida | NUMERIC(14,3) | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=1 | DEFAULT=CURRENT_TIMESTAMP
+sync_status | INTEGER | NOT NULL=1 | DEFAULT=0
+TOTAL: 0
+
+### usuarios
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+nome | TEXT | NOT NULL=1 | DEFAULT=NULL
+username | TEXT | NOT NULL=1 | DEFAULT=NULL
+password | TEXT | NOT NULL=1 | DEFAULT=NULL
+pin | TEXT | NOT NULL=0 | DEFAULT=NULL
+nivel | TEXT | NOT NULL=0 | DEFAULT='caixa'
+ativo | INTEGER | NOT NULL=0 | DEFAULT=1
+ultimo_acesso | TEXT | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+pin_hash | TEXT | NOT NULL=0 | DEFAULT=NULL
+pin_tentativas | INTEGER | NOT NULL=1 | DEFAULT=0
+pin_bloqueado_ate | TEXT | NOT NULL=0 | DEFAULT=NULL
+pin_actualizado_em | TEXT | NOT NULL=0 | DEFAULT=NULL
+TOTAL: 10
+
+### venda_itens
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+venda_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+produto_id | INTEGER | NOT NULL=1 | DEFAULT=NULL
+nome_produto | TEXT | NOT NULL=0 | DEFAULT=NULL
+preco_custo | REAL | NOT NULL=0 | DEFAULT=0
+quantidade | REAL | NOT NULL=0 | DEFAULT=1
+preco | REAL | NOT NULL=0 | DEFAULT=0
+desconto | REAL | NOT NULL=0 | DEFAULT=0
+subtotal | REAL | NOT NULL=0 | DEFAULT=0
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+TOTAL: 7
+
+### vendas
+id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+uuid | TEXT | NOT NULL=1 | DEFAULT=NULL
+usuario_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+cliente_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+sessao_id | INTEGER | NOT NULL=0 | DEFAULT=NULL
+subtotal | REAL | NOT NULL=0 | DEFAULT=0
+desconto | REAL | NOT NULL=0 | DEFAULT=0
+imposto | REAL | NOT NULL=0 | DEFAULT=0
+total | REAL | NOT NULL=0 | DEFAULT=0
+metodo_pagamento | TEXT | NOT NULL=0 | DEFAULT='dinheiro'
+valor_recebido | REAL | NOT NULL=0 | DEFAULT=0
+troco | REAL | NOT NULL=0 | DEFAULT=0
+numero_referencia | TEXT | NOT NULL=0 | DEFAULT=NULL
+status | TEXT | NOT NULL=0 | DEFAULT='concluida'
+observacao | TEXT | NOT NULL=0 | DEFAULT=NULL
+created_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+updated_at | TEXT | NOT NULL=0 | DEFAULT=CURRENT_TIMESTAMP
+deleted_at | TEXT | NOT NULL=0 | DEFAULT=NULL
+sync_status | INTEGER | NOT NULL=0 | DEFAULT=0
+sync_tentativas | INTEGER | NOT NULL=0 | DEFAULT=0
+sync_erro | TEXT | NOT NULL=0 | DEFAULT=NULL
+TOTAL: 4
+
+--- FILA POR ESTADO ---
+{"table_name":"movimentos_estoque","operation":"INSERT","status":"sincronizado","total":7}
+{"table_name":"venda_itens","operation":"INSERT","status":"sincronizado","total":7}
+{"table_name":"vendas","operation":"INSERT","status":"sincronizado","total":4}
+
+--- FILA PENDENTE / ERRO ---
+
+--- CLIENTES ---
+
+--- PRODUTOS ---
+{"id":2,"0":2,"uuid":"47967640-0466-11f2-8277-b86b23170b82","1":"47967640-0466-11f2-8277-b86b23170b82","nome":"frangos","2":"frangos","codigo_barra":"400","3":"400","preco":230,"4":230,"custo":0,"5":0,"estoque":15,"6":15,"ativo":1,"7":1,"updated_at":"2026-12-31 21:42:10","8":"2026-12-31 21:42:10","deleted_at":null,"9":null,"sync_status":0,"10":0}
+{"id":1,"0":1,"uuid":"47965c5d-0466-11f2-8277-b86b23170b82","1":"47965c5d-0466-11f2-8277-b86b23170b82","nome":"Farinha de Trigo ","2":"Farinha de Trigo ","codigo_barra":"40000","3":"40000","preco":100,"4":100,"custo":0,"5":0,"estoque":51,"6":51,"ativo":1,"7":1,"updated_at":"2026-12-31 21:55:28","8":"2026-12-31 21:55:28","deleted_at":null,"9":null,"sync_status":0,"10":0}
+
+--- SESS├òES DE CAIXA ---
+{"id":1,"0":1,"uuid":"0bc49b0f3b90f96ab465c9eb6eb31273","1":"0bc49b0f3b90f96ab465c9eb6eb31273","usuario_id":16,"2":16,"saldo_inicial":3000,"3":3000,"saldo_final":null,"4":null,"aberto_em":"2026-12-31 20:30:20","5":"2026-12-31 20:30:20","fechado_em":null,"6":null,"status":"aberta","7":"aberta","sync_status":0,"8":0}
+
+--- MOVIMENTOS DE CAIXA ---
+
+========== 3. AUDITORIA MYSQL BACK OFFICE ==========
+
+### clientes
+id | int(11) | NO |  | PRI
+nome | varchar(100) | NO |  | 
+apelido | varchar(100) | YES | NULL | 
+telefone | varchar(20) | NO |  | UNI
+telefone_alt | varchar(20) | YES | NULL | 
+email | varchar(100) | YES | NULL | 
+morada | varchar(255) | YES | NULL | 
+nuit | varchar(50) | YES | NULL | 
+uuid | char(36) | NO |  | UNI
+created_at | datetime | NO | current_timestamp() | 
+updated_at | datetime | NO | current_timestamp() | MUL
+deleted_at | datetime | YES | NULL | 
+TOTAL: 13
+
+### produtos
+id | int(11) | NO |  | PRI
+nome | varchar(255) | NO |  | 
+codigo_barra | varchar(100) | NO |  | UNI
+preco | decimal(10,2) | NO |  | 
+categoria_id | int(11) | YES | NULL | MUL
+criado_em | timestamp | NO | current_timestamp() | 
+estoque | decimal(14,3) | NO | 0.000 | 
+imagem | varchar(255) | YES | NULL | 
+uuid | char(36) | NO |  | UNI
+created_at | datetime | NO | current_timestamp() | 
+updated_at | datetime | NO | current_timestamp() | MUL
+deleted_at | datetime | YES | NULL | 
+ativo | tinyint(1) | NO | 1 | 
+TOTAL: 2
+
+### categorias
+id | int(11) | NO |  | PRI
+nome | varchar(100) | NO |  | 
+uuid | char(36) | NO |  | UNI
+created_at | datetime | NO | current_timestamp() | 
+updated_at | datetime | NO | current_timestamp() | MUL
+deleted_at | datetime | YES | NULL | 
+TOTAL: 7
+
+### armazens
+id | bigint(20) unsigned | NO |  | PRI
+uuid | char(36) | NO |  | UNI
+codigo | varchar(50) | NO |  | UNI
+nome | varchar(120) | NO |  | 
+descricao | varchar(255) | YES | NULL | 
+localizacao | varchar(255) | YES | NULL | 
+principal | tinyint(1) | NO | 0 | MUL
+ativo | tinyint(1) | NO | 1 | 
+created_at | datetime | NO | current_timestamp() | 
+updated_at | datetime | NO | current_timestamp() | 
+TOTAL: 1
+
+### estoque_armazem
+id | bigint(20) unsigned | NO |  | PRI
+uuid | char(36) | NO |  | UNI
+armazem_id | bigint(20) unsigned | NO |  | MUL
+produto_id | int(11) | NO |  | MUL
+quantidade | decimal(14,3) | NO | 0.000 | 
+created_at | datetime | NO | current_timestamp() | 
+updated_at | datetime | NO | current_timestamp() | 
+TOTAL: 2
+
+### vendas
+id | int(11) | NO |  | PRI
+usuario_id | int(11) | YES | NULL | MUL
+cliente_id | int(11) | YES | NULL | 
+subtotal | decimal(10,2) | YES | 0.00 | 
+desconto | decimal(10,2) | YES | 0.00 | 
+metodo_pagamento | varchar(20) | YES | NULL | 
+data_venda | timestamp | NO | current_timestamp() | MUL
+total | decimal(10,2) | YES | NULL | 
+valor_pago | decimal(10,2) | NO |  | 
+troco | decimal(10,2) | NO |  | 
+data_hora | datetime | NO | current_timestamp() | 
+caixa_id | int(11) | YES | NULL | MUL
+numero_autorizacao | varchar(100) | YES | NULL | 
+abertura_id | int(11) | YES | NULL | MUL
+status | enum('concluida','cancelada') | YES | 'concluida' | 
+numero_recibo | int(11) | YES | NULL | 
+codigo_venda | varchar(50) | YES | NULL | UNI
+uuid | char(36) | YES | NULL | UNI
+TOTAL: 225
+
+### produtos_vendidos
+id | int(11) | NO |  | PRI
+venda_id | int(11) | YES | NULL | MUL
+produto_id | int(11) | NO |  | MUL
+quantidade | int(11) | YES | NULL | 
+preco_unitario | decimal(10,2) | YES | NULL | 
+codigo_barra | varchar(100) | NO |  | 
+nome_produto | varchar(255) | YES | NULL | 
+subtotal | decimal(10,2) | YES | NULL | 
+data_venda | datetime | YES | NULL | 
+uuid | char(36) | YES | NULL | UNI
+TOTAL: 240
+
+### movimentos_estoque
+id | bigint(20) unsigned | NO |  | PRI
+uuid | char(36) | NO |  | UNI
+armazem_id | bigint(20) unsigned | NO |  | MUL
+produto_id | int(11) | NO |  | MUL
+tipo | varchar(40) | NO |  | 
+quantidade | decimal(14,3) | NO |  | 
+saldo_anterior | decimal(14,3) | NO |  | 
+saldo_posterior | decimal(14,3) | NO |  | 
+referencia_tipo | varchar(50) | YES | NULL | MUL
+referencia_id | bigint(20) | YES | NULL | 
+referencia_uuid | char(36) | YES | NULL | MUL
+observacao | varchar(500) | YES | NULL | 
+usuario_id | int(11) | YES | NULL | MUL
+autorizado_por | int(11) | YES | NULL | MUL
+dispositivo_uuid | char(36) | YES | NULL | 
+created_at | datetime | NO | current_timestamp() | 
+TOTAL: 9
+
+### autorizacoes_stock_negativo
+id | bigint(20) unsigned | NO |  | PRI
+uuid | char(36) | NO |  | UNI
+venda_id | int(11) | YES | NULL | MUL
+venda_uuid | char(36) | YES | NULL | 
+dispositivo_uuid | char(36) | YES | NULL | 
+armazem_id | bigint(20) unsigned | NO |  | MUL
+produto_id | int(11) | NO |  | MUL
+operador_id | int(11) | NO |  | MUL
+autorizador_id | int(11) | NO |  | MUL
+stock_disponivel | decimal(14,3) | NO |  | 
+quantidade_solicitada | decimal(14,3) | NO |  | 
+quantidade_em_falta | decimal(14,3) | NO |  | 
+motivo | varchar(500) | NO |  | 
+origem | enum('online','offline') | NO |  | 
+estado | enum('autorizada','pendente_sync','rejeitada','revogada') | NO |  | 
+pin_validado | tinyint(1) | NO | 0 | 
+created_at | datetime | NO | current_timestamp() | 
+sincronizado_em | datetime | YES | NULL | 
+TOTAL: 0
+
+### caixa_sessoes
+TABELA N├âO EXISTE
+
+### caixa_movimentos
+TABELA N├âO EXISTE
+
+### pos_sync_recebidos
+id | bigint(20) unsigned | NO |  | PRI
+uuid | char(36) | NO |  | UNI
+table_name | varchar(60) | NO |  | 
+operation | varchar(20) | NO |  | 
+payload_hash | char(64) | NO |  | 
+resultado_id | bigint(20) | YES | NULL | 
+dispositivo_uuid | char(36) | NO |  | MUL
+recebido_em | datetime | NO | current_timestamp() | MUL
+TOTAL: 18
+
+--- ├ìNDICES pos_sync_recebidos ---
+{"Table":"pos_sync_recebidos","Non_unique":0,"Key_name":"PRIMARY","Seq_in_index":1,"Column_name":"id","Collation":"A","Cardinality":18,"Sub_part":null,"Packed":null,"Null":"","Index_type":"BTREE","Comment":"","Index_comment":""}
+{"Table":"pos_sync_recebidos","Non_unique":0,"Key_name":"uq_pos_sync_uuid","Seq_in_index":1,"Column_name":"uuid","Collation":"A","Cardinality":18,"Sub_part":null,"Packed":null,"Null":"","Index_type":"BTREE","Comment":"","Index_comment":""}
+{"Table":"pos_sync_recebidos","Non_unique":1,"Key_name":"idx_pos_sync_dispositivo","Seq_in_index":1,"Column_name":"dispositivo_uuid","Collation":"A","Cardinality":2,"Sub_part":null,"Packed":null,"Null":"","Index_type":"BTREE","Comment":"","Index_comment":""}
+{"Table":"pos_sync_recebidos","Non_unique":1,"Key_name":"idx_pos_sync_recebido","Seq_in_index":1,"Column_name":"recebido_em","Collation":"A","Cardinality":9,"Sub_part":null,"Packed":null,"Null":"","Index_type":"BTREE","Comment":"","Index_comment":""}
+
+========== 4. VERIFICAR REFERÊNCIAS A CLIENTES E PRODUTOS ==========
+
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 138
+Line       :         aplicar($pdo, "UPDATE produtos SET ativo = 1 WHERE ativo IS NULL",
+             "Fix: ativo = 1 em produtos existentes", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 143
+Line       :             aplicar($pdo, "UPDATE produtos SET ativo = 1 WHERE ativo IS NULL OR
+             ativo = 0", "Fix: $nulls produto(s) com ativo NULL/0 corrigidos", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\pos\ajax\adicionar_carrinho.php
+LineNumber : 21
+Line       :     $produtoService = new ProdutoService();
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\pos\ajax\buscar_cliente.php
+LineNumber : 13
+Line       : $service  = new ClienteService();
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\pos\ajax\buscar_produto.php
+LineNumber : 18
+Line       :     $produtoService = new ProdutoService();
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\ClienteService.php
+LineNumber : 143
+Line       :                 INSERT INTO clientes (
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\ClienteService.php
+LineNumber : 214
+Line       :                 UPDATE clientes SET
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\ClienteService.php
+LineNumber : 389
+Line       :             UPDATE clientes
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 493
+Line       :                 "UPDATE produtos
+
+
+
+
+========== 5. SINTAXE DOS FICHEIROS ==========
+
+----- public/caixa_session.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\public\caixa_session.php
+
+----- client/sync/queue_processor.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\sync\queue_processor.php
+
+----- client/pos/ajax/buscar_cliente.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\pos\ajax\buscar_cliente.php
+
+----- client/pos/ajax/buscar_produto.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\pos\ajax\buscar_produto.php
+
+----- client/services/ClienteService.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\services\ClienteService.php
+
+----- client/services/ProdutoService.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\services\ProdutoService.php
+
+----- client/services/SyncService.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\services\SyncService.php
+
+----- client/services/StockService.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+
+----- server/services/ClienteService.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\server\services\ClienteService.php
+
+----- server/api/pos/sincronizar.php -----
+No syntax errors detected in C:\xampp\htdocs\Mambo_system_sales_95\server\api\pos\sincronizar.php
+
+========== AUDITORIA 2 CONCLUÍDA ==========
+Relatório: C:\xampp\htdocs\Mambo_system_sales_95\backups\sincronizacao\AUDITORIA_PENDENCIAS_2.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261231233317
+**********************

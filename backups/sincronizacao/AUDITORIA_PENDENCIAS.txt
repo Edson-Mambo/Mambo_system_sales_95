@@ -1,0 +1,2945 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261231232956
+Username: BREEZY-DL-95\Breezy Mambo
+RunAs User: BREEZY-DL-95\Breezy Mambo
+Configuration Name: 
+Machine: BREEZY-DL-95 (Microsoft Windows NT 10.0.18362.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+Process ID: 14288
+PSVersion: 5.1.18362.1
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.18362.1
+BuildVersion: 10.0.18362.1
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\xampp\htdocs\Mambo_system_sales_95\backups\sincronizacao\AUDITORIA_PENDENCIAS.txt
+
+========== 1. FICHEIROS AJAX E CAIXA ==========
+
+----- client/pos/ajax/buscar_cliente.php -----
+<?php
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../../../server/services/ClienteService.php';
+
+$termo = trim($_GET['termo'] ?? '');
+
+if (strlen($termo) < 2) {
+    echo json_encode([]);
+    exit;
+}
+
+$service  = new ClienteService();
+$clientes = $service->buscar($termo);
+
+echo json_encode($clientes ?: []);
+
+----- client/pos/ajax/buscar_produto.php -----
+<?php
+
+session_start();
+
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../../services/ProdutoService.php';
+
+try {
+
+    $termo = trim($_GET['termo'] ?? '');
+
+    if ($termo === '') {
+        echo json_encode([], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $produtoService = new ProdutoService();
+
+    $produtos = $produtoService->buscar($termo);
+
+    echo json_encode(
+        $produtos,
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+    );
+
+} catch (Throwable $e) {
+
+    http_response_code(500);
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'Erro ao pesquisar produtos.'
+    ], JSON_UNESCAPED_UNICODE);
+
+    error_log('Erro na pesquisa de produtos: ' . $e->getMessage());
+}
+
+----- client/pos/abrir_caixa.php -----
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+date_default_timezone_set('Africa/Maputo');
+
+require_once __DIR__ . '/../config/database.php';
+
+if (empty($_SESSION['usuario_id'])) {
+    header("Location: /Mambo_system_sales_95/client/auth/login.php");
+    exit;
+}
+
+$nivel = strtolower(trim(
+    $_SESSION['nivel'] ?? $_SESSION['nivel_acesso'] ?? ''
+));
+
+$permissoes = [
+    'admin',
+    'administrador',
+    'gerente',
+    'supervisor',
+    'caixa'
+];
+
+if (!in_array($nivel, $permissoes, true)) {
+    header("Location: /Mambo_system_sales_95/client/auth/login.php?erro=acesso");
+    exit;
+}
+
+$pdo = Database::conectarLocal();
+$usuario_id = (int) $_SESSION['usuario_id'];
+
+$stmt = $pdo->prepare("
+    SELECT id
+    FROM caixa_sessoes
+    WHERE usuario_id = ?
+      AND status = 'aberta'
+    ORDER BY id DESC
+    LIMIT 1
+");
+$stmt->execute([$usuario_id]);
+
+$sessao = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if ($sessao) {
+    $_SESSION['sessao_id'] = (int) $sessao['id'];
+    unset($_SESSION['abertura_id']);
+
+    header("Location: /Mambo_system_sales_95/client/pos/index.php");
+    exit;
+}
+
+$erro = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $valor_inicial = filter_var(
+        $_POST['valor_inicial'] ?? 0,
+        FILTER_VALIDATE_FLOAT
+    );
+
+    if ($valor_inicial === false || $valor_inicial < 0) {
+        $erro = 'Introduza um valor inicial vÃ¡lido.';
+    } else {
+        try {
+            $uuid = bin2hex(random_bytes(16));
+            $agora = date('Y-m-d H:i:s');
+
+            $stmt = $pdo->prepare("
+                INSERT INTO caixa_sessoes (
+                    uuid,
+                    usuario_id,
+                    saldo_inicial,
+                    aberto_em,
+                    status,
+                    created_at,
+                    updated_at,
+                    sync_status
+                ) VALUES (?, ?, ?, ?, 'aberta', ?, ?, 0)
+            ");
+
+            $stmt->execute([
+                $uuid,
+                $usuario_id,
+                $valor_inicial,
+                $agora,
+                $agora,
+                $agora
+            ]);
+
+            $_SESSION['sessao_id'] = (int) $pdo->lastInsertId();
+            unset($_SESSION['abertura_id']);
+
+            header("Location: /Mambo_system_sales_95/client/pos/index.php");
+            exit;
+
+        } catch (Throwable $e) {
+            error_log('Erro ao abrir caixa: ' . $e->getMessage());
+            $erro = 'NÃ£o foi possÃ­vel abrir o caixa. Consulte o registo de erros.';
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Abertura de Caixa | Mambo POS</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+            margin: 0;
+            padding: 30px;
+        }
+        .container {
+            max-width: 420px;
+            margin: 70px auto;
+            background: white;
+            padding: 28px;
+            border-radius: 10px;
+            box-shadow: 0 3px 15px rgba(0,0,0,.08);
+        }
+        h2 { margin-top: 0; }
+        label { display: block; margin-bottom: 8px; }
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            margin-bottom: 18px;
+        }
+        button {
+            width: 100%;
+            padding: 13px;
+            border: 0;
+            border-radius: 5px;
+            background: #198754;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .erro { color: #b42318; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>Abertura de Caixa</h2>
+
+    <?php if ($erro !== ''): ?>
+        <div class="erro"><?= htmlspecialchars($erro, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endif; ?>
+
+    <form method="POST">
+        <label for="valor_inicial">Valor inicial do caixa (MZN)</label>
+        <input
+            type="number"
+            id="valor_inicial"
+            name="valor_inicial"
+            min="0"
+            step="0.01"
+            value="0"
+            required
+        >
+        <button type="submit">Abrir Caixa</button>
+    </form>
+</div>
+</body>
+</html>
+
+----- client/services/ClienteService.php -----
+<?php
+
+namespace Services;
+
+use PDO;
+use Exception;
+
+require_once __DIR__ . '/../config/database.php';
+
+class ClienteService
+{
+    private PDO $pdo;
+
+    public function __construct()
+    {
+        $this->pdo = \Database::conectar();
+
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+    }
+
+    /* =========================
+       BUSCAR CLIENTES
+    ========================= */
+    public function buscar(string $termo = ''): array
+    {
+        try {
+
+            $termo = trim($termo);
+
+            if (empty($termo)) {
+
+                $stmt = $this->pdo->query("
+                    SELECT *
+                    FROM clientes
+                    ORDER BY id DESC
+                    LIMIT 50
+                ");
+
+            } else {
+
+                $stmt = $this->pdo->prepare("
+                    SELECT *
+                    FROM clientes
+                    WHERE
+                        nome LIKE :termo
+                        OR apelido LIKE :termo
+                        OR telefone LIKE :termo
+                        OR nuit LIKE :termo
+                    ORDER BY nome ASC
+                    LIMIT 50
+                ");
+
+                $stmt->execute([
+                    ':termo' => "%{$termo}%"
+                ]);
+            }
+
+            $clientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            return [
+                'success' => true,
+                'clientes' => $clientes
+            ];
+
+        } catch (Exception $e) {
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage()
+            ];
+        }
+    }
+
+    /* =========================
+       BUSCAR POR ID
+    ========================= */
+    public function buscarPorId(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT *
+            FROM clientes
+            WHERE id = ?
+            LIMIT 1
+        ");
+
+        $stmt->execute([$id]);
+
+        $cliente = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $cliente ?: null;
+    }
+
+    /* =========================
+       CADASTRAR CLIENTE
+    ========================= */
+    public function cadastrar(array $dados): array
+    {
+        try {
+
+            $nome = trim($dados['nome'] ?? '');
+
+            if (empty($nome)) {
+
+                return [
+                    'success' => false,
+                    'message' => 'Nome obrigatÃ³rio'
+                ];
+            }
+
+            $telefone = trim($dados['telefone'] ?? '');
+
+            /* =========================
+               VERIFICAR DUPLICADO
+            ========================= */
+
+            if (!empty($telefone)) {
+
+                $check = $this->pdo->prepare("
+                    SELECT id
+                    FROM clientes
+                    WHERE telefone = ?
+                    LIMIT 1
+                ");
+
+                $check->execute([$telefone]);
+
+                if ($check->fetch()) {
+
+                    return [
+                        'success' => false,
+                        'message' => 'Telefone jÃ¡ cadastrado'
+                    ];
+                }
+            }
+
+            /* =========================
+               INSERIR
+            ========================= */
+
+            $stmt = $this->pdo->prepare("
+                INSERT INTO clientes (
+                    nome,
+                    apelido,
+                    telefone,
+                    telefone_alt,
+                    email,
+                    morada,
+                    nuit,
+                    criado_em,
+                    sync_status
+                )
+                VALUES (
+                    :nome,
+                    :apelido,
+                    :telefone,
+                    :telefone_alt,
+                    :email,
+                    :morada,
+                    :nuit,
+                    datetime('now'),
+                    'pendente'
+                )
+            ");
+
+            $stmt->execute([
+                ':nome' => $nome,
+                ':apelido' => trim($dados['apelido'] ?? ''),
+                ':telefone' => $telefone,
+                ':telefone_alt' => trim($dados['telefone_alt'] ?? ''),
+                ':email' => trim($dados['email'] ?? ''),
+                ':morada' => trim($dados['morada'] ?? ''),
+                ':nuit' => trim($dados['nuit'] ?? '')
+            ]);
+
+            $clienteId = (int)$this->pdo->lastInsertId();
+
+            $cliente = $this->buscarPorId($clienteId);
+
+            return [
+                'success' => true,
+                'message' => 'Cliente cadastrado',
+                'cliente' => $cliente
+            ];
+
+        } catch (Exception $e) {
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage()
+            ];
+        }
+    }
+
+    /* =========================
+       ATUALIZAR CLIENTE
+    ========================= */
+    public function atualizar(int $id, array $dados): array
+    {
+        try {
+
+            $cliente = $this->buscarPorId($id);
+
+            if (!$cliente) {
+
+                return [
+                    'success' => false,
+                    'message' => 'Cliente nÃ£o encontrado'
+                ];
+            }
+
+            $stmt = $this->pdo->prepare("
+                UPDATE clientes SET
+                    nome = :nome,
+                    apelido = :apelido,
+                    telefone = :telefone,
+                    telefone_alt = :telefone_alt,
+                    email = :email,
+                    morada = :morada,
+                    nuit = :nuit,
+                    atualizado_em = datetime('now'),
+                    sync_status = 'pendente'
+                WHERE id = :id
+            ");
+
+            $stmt->execute([
+                ':id' => $id,
+                ':nome' => trim($dados['nome'] ?? ''),
+                ':apelido' => trim($dados['apelido'] ?? ''),
+                ':telefone' => trim($dados['telefone'] ?? ''),
+                ':telefone_alt' => trim($dados['telefone_alt'] ?? ''),
+                ':email' => trim($dados['email'] ?? ''),
+                ':morada' => trim($dados['morada'] ?? ''),
+                ':nuit' => trim($dados['nuit'] ?? '')
+            ]);
+
+            return [
+                'success' => true,
+                'message' => 'Cliente atualizado',
+                'cliente' => $this->buscarPorId($id)
+            ];
+
+        } catch (Exception $e) {
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage()
+            ];
+        }
+    }
+
+    /* =========================
+       REMOVER CLIENTE
+    ========================= */
+    public function remover(int $id): array
+    {
+        try {
+
+            $cliente = $this->buscarPorId($id);
+
+            if (!$cliente) {
+
+                return [
+                    'success' => false,
+                    'message' => 'Cliente nÃ£o encontrado'
+                ];
+            }
+
+            $stmt = $this->pdo->prepare("
+                DELETE FROM clientes
+                WHERE id = ?
+            ");
+
+            $stmt->execute([$id]);
+
+            return [
+                'success' => true,
+                'message' => 'Cliente removido'
+            ];
+
+        } catch (Exception $e) {
+
+            return [
+                'success' => false,
+                'message' => $e->getMessage()
+            ];
+        }
+    }
+
+    /* =========================
+       DEFINIR CLIENTE SESSÃƒO
+    ========================= */
+    public function selecionarCliente(int $clienteId): array
+    {
+        $cliente = $this->buscarPorId($clienteId);
+
+        if (!$cliente) {
+
+            return [
+                'success' => false,
+                'message' => 'Cliente invÃ¡lido'
+            ];
+        }
+
+        $_SESSION['cliente_id'] = $cliente['id'];
+
+        $_SESSION['cliente_nome'] =
+            trim(
+                ($cliente['nome'] ?? '') . ' ' .
+                ($cliente['apelido'] ?? '')
+            );
+
+        return [
+            'success' => true,
+            'cliente' => $cliente
+        ];
+    }
+
+    /* =========================
+       CLIENTE ATUAL
+    ========================= */
+    public function clienteAtual(): array
+    {
+        if (empty($_SESSION['cliente_id'])) {
+
+            return [
+                'id' => null,
+                'nome' => 'Cliente Geral'
+            ];
+        }
+
+        $cliente = $this->buscarPorId(
+            (int)$_SESSION['cliente_id']
+        );
+
+        if (!$cliente) {
+
+            return [
+                'id' => null,
+                'nome' => 'Cliente Geral'
+            ];
+        }
+
+        return [
+            'id' => $cliente['id'],
+            'nome' =>
+                trim(
+                    ($cliente['nome'] ?? '') . ' ' .
+                    ($cliente['apelido'] ?? '')
+                ),
+            'telefone' => $cliente['telefone'] ?? '',
+            'email' => $cliente['email'] ?? '',
+            'morada' => $cliente['morada'] ?? '',
+            'nuit' => $cliente['nuit'] ?? ''
+        ];
+    }
+
+    /* =========================
+       LIMPAR CLIENTE
+    ========================= */
+    public function limparCliente(): void
+    {
+        unset($_SESSION['cliente_id']);
+        unset($_SESSION['cliente_nome']);
+    }
+
+    /* =========================
+       CLIENTES PENDENTES SYNC
+    ========================= */
+    public function pendentesSync(): array
+    {
+        $stmt = $this->pdo->query("
+            SELECT *
+            FROM clientes
+            WHERE sync_status = 'pendente'
+            ORDER BY id ASC
+        ");
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /* =========================
+       MARCAR SINCRONIZADO
+    ========================= */
+    public function marcarSincronizado(int $id): bool
+    {
+        $stmt = $this->pdo->prepare("
+            UPDATE clientes
+            SET sync_status = 'sincronizado'
+            WHERE id = ?
+        ");
+
+        return $stmt->execute([$id]);
+    }
+}
+
+----- client/services/ProdutoService.php -----
+<?php
+
+require_once __DIR__ . '/../config/database.php';
+
+class ProdutoService
+{
+    private PDO $pdo;
+
+    public function __construct()
+    {
+        $this->pdo = Database::conectarLocal();
+    }
+
+    /**
+     * Colunas base devolvidas em todos os mÃ©todos.
+     * MantÃ©m `preco_venda` como alias para nÃ£o partir
+     * cÃ³digo front-end que jÃ¡ usa essa chave.
+     */
+    private function colunas(): string
+    {
+        return "
+            p.id,
+            p.nome,
+            p.codigo_barra,
+            p.preco,
+            p.preco          AS preco_venda,  -- alias legado
+            p.custo,
+            p.unidade,
+            p.estoque,
+            p.estoque_minimo,
+            p.categoria_id,
+            c.nome           AS categoria_nome,
+            p.imagem,
+            p.ativo
+        ";
+    }
+
+    /**
+     * BUSCAR PRODUTOS POR NOME OU CÃ“DIGO DE BARRAS
+     */
+    public function buscar(string $term): array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT " . $this->colunas() . "
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE
+                p.deleted_at IS NULL
+                AND (p.ativo = 1 OR p.ativo IS NULL)
+                AND (
+                    p.codigo_barra LIKE :term
+                    OR p.nome      LIKE :term
+                )
+            ORDER BY p.nome ASC
+            LIMIT 30
+        ");
+
+        $stmt->execute([':term' => "%{$term}%"]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * BUSCAR PRODUTO POR ID
+     */
+    public function buscarPorId(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT " . $this->colunas() . "
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE
+                p.id = :id
+                AND p.deleted_at IS NULL
+                AND (p.ativo = 1 OR p.ativo IS NULL)
+            LIMIT 1
+        ");
+
+        $stmt->execute([':id' => $id]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /**
+     * BUSCAR POR CÃ“DIGO DE BARRAS (SCANNER)
+     */
+    public function buscarPorCodigo(string $codigo): ?array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT " . $this->colunas() . "
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE
+                p.codigo_barra = :codigo
+                AND p.deleted_at IS NULL
+                AND (p.ativo = 1 OR p.ativo IS NULL)
+            LIMIT 1
+        ");
+
+        $stmt->execute([':codigo' => $codigo]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /**
+     * LISTAR TODOS (com filtro opcional por categoria)
+     */
+    public function listar(?int $categoria_id = null): array
+    {
+        $where = "p.deleted_at IS NULL AND (p.ativo = 1 OR p.ativo IS NULL)";
+        $params = [];
+
+        if ($categoria_id !== null) {
+            $where   .= " AND p.categoria_id = :categoria_id";
+            $params[':categoria_id'] = $categoria_id;
+        }
+
+        $stmt = $this->pdo->prepare("
+            SELECT " . $this->colunas() . "
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE $where
+            ORDER BY c.nome ASC, p.nome ASC
+        ");
+
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * PRODUTOS COM STOCK BAIXO
+     * (estoque <= estoque_minimo e estoque_minimo > 0)
+     */
+    public function stockBaixo(): array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT " . $this->colunas() . "
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE
+                p.deleted_at IS NULL
+                AND (p.ativo = 1 OR p.ativo IS NULL)
+                AND p.estoque_minimo > 0
+                AND p.estoque <= p.estoque_minimo
+            ORDER BY p.estoque ASC
+        ");
+
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+}
+
+----- client/services/StockService.php -----
+<?php
+
+declare(strict_types=1);
+
+/**
+ * GestÃ£o transaccional de stock local do Mambo POS.
+ *
+ * Quantidade positiva = entrada.
+ * Quantidade negativa = saÃ­da.
+ *
+ * As operaÃ§Ãµes sÃ£o registadas localmente e preparadas para sincronizaÃ§Ã£o.
+ */
+class StockService
+{
+    private PDO $pdo;
+
+    private const MAX_TENTATIVAS_PIN = 5;
+    private const BLOQUEIO_PIN_MINUTOS = 15;
+
+    public function __construct(PDO $pdo)
+    {
+        $this->pdo = $pdo;
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    private function uuid(): string
+    {
+        $data = random_bytes(16);
+        $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
+        $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+    }
+
+    private function tabelaExiste(string $tabela): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?"
+        );
+        $stmt->execute([$tabela]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+    private function colunas(string $tabela): array
+    {
+        $resultado = [];
+
+        foreach ($this->pdo->query("PRAGMA table_info(`$tabela`)") as $linha) {
+            $resultado[] = $linha['name'];
+        }
+
+        return $resultado;
+    }
+
+    private function enfileirar(
+        string $tabela,
+        int $recordId,
+        string $uuid,
+        string $operacao,
+        array $payload
+    ): void {
+        if (!$this->tabelaExiste('sync_queue')) {
+            throw new RuntimeException('Tabela sync_queue nÃ£o encontrada.');
+        }
+
+        $colunas = $this->colunas('sync_queue');
+        $json = json_encode(
+            $payload,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        );
+
+        $dados = [
+            'table_name' => $tabela,
+            'record_id' => $recordId,
+            'uuid' => $uuid,
+            'operation' => $operacao,
+            'payload' => $json,
+            'payload_hash' => hash('sha256', $json),
+            'prioridade' => 5,
+            'status' => 'pendente',
+            'tentativas' => 0,
+            'max_tentativas' => 10,
+            'erro' => null,
+            'sincronizado_em' => null,
+            'created_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+
+        $insert = [];
+
+        foreach ($dados as $coluna => $valor) {
+            if (in_array($coluna, $colunas, true)) {
+                $insert[$coluna] = $valor;
+            }
+        }
+
+        if (!isset($insert['uuid']) || !isset($insert['payload'])) {
+            throw new RuntimeException(
+                'Estrutura sync_queue incompatÃ­vel com o serviÃ§o de stock.'
+            );
+        }
+
+        $nomes = array_keys($insert);
+        $placeholders = array_fill(0, count($nomes), '?');
+
+        $sql = 'INSERT INTO sync_queue (' .
+            implode(',', $nomes) .
+            ') VALUES (' .
+            implode(',', $placeholders) .
+            ')';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(array_values($insert));
+    }
+
+    public function obterArmazemPrincipal(): int
+    {
+        $stmt = $this->pdo->query(
+            "SELECT id FROM armazens
+             WHERE principal=1 AND ativo=1
+             ORDER BY id LIMIT 1"
+        );
+
+        $id = $stmt->fetchColumn();
+
+        if ($id !== false) {
+            return (int) $id;
+        }
+
+        $uuid = $this->uuid();
+
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO armazens
+             (uuid,codigo,nome,principal,ativo,created_at,updated_at)
+             VALUES (?,?,?,?,?,?,?)"
+        );
+
+        $agora = date('Y-m-d H:i:s');
+
+        $stmt->execute([
+            $uuid,
+            'PRINCIPAL',
+            'Armazem Principal',
+            1,
+            1,
+            $agora,
+            $agora
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function obterSaldo(int $produtoId, int $armazemId): float
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT quantidade
+             FROM estoque_armazem
+             WHERE produto_id=? AND armazem_id=?
+             LIMIT 1"
+        );
+
+        $stmt->execute([$produtoId, $armazemId]);
+
+        $saldo = $stmt->fetchColumn();
+
+        return $saldo === false ? 0.0 : (float) $saldo;
+    }
+
+    public function obterSaldoAgregado(int $produtoId): float
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(SUM(quantidade),0)
+             FROM estoque_armazem
+             WHERE produto_id=?"
+        );
+
+        $stmt->execute([$produtoId]);
+
+        return (float) $stmt->fetchColumn();
+    }
+
+    /**
+     * Valida o PIN e actualiza as tentativas do autorizador.
+     * Deve ser chamada dentro da transacÃ§Ã£o da operaÃ§Ã£o.
+     */
+    private function validarPinDentroTransacao(
+        int $autorizadorId,
+        int $operadorId,
+        string $pin
+    ): array {
+        if ($autorizadorId === $operadorId) {
+            return [
+                'valido' => false,
+                'erro' => 'O operador nÃ£o pode autorizar a prÃ³pria operaÃ§Ã£o.'
+            ];
+        }
+
+        if (!preg_match('/^\d{6}$/', $pin)) {
+            return [
+                'valido' => false,
+                'erro' => 'O PIN deve conter exactamente seis dÃ­gitos.'
+            ];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT * FROM usuarios WHERE id=? LIMIT 1"
+        );
+        $stmt->execute([$autorizadorId]);
+
+        $usuario = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$usuario) {
+            return ['valido' => false, 'erro' => 'Autorizador nÃ£o encontrado.'];
+        }
+
+        $nivelColuna = isset($usuario['nivel'])
+            ? 'nivel'
+            : (isset($usuario['nivel_acesso']) ? 'nivel_acesso' : null);
+
+        if ($nivelColuna === null) {
+            return ['valido' => false, 'erro' => 'Campo de nÃ­vel do utilizador nÃ£o encontrado.'];
+        }
+
+        $nivel = strtolower(trim((string) $usuario[$nivelColuna]));
+
+        if (!in_array($nivel, ['admin', 'administrador', 'gerente'], true)) {
+            return ['valido' => false, 'erro' => 'Este utilizador nÃ£o pode autorizar stock negativo.'];
+        }
+
+        if (array_key_exists('ativo', $usuario) && (int) $usuario['ativo'] !== 1) {
+            return ['valido' => false, 'erro' => 'O autorizador estÃ¡ inactivo.'];
+        }
+
+        if (!empty($usuario['deleted_at'])) {
+            return ['valido' => false, 'erro' => 'O autorizador foi desactivado.'];
+        }
+
+        $hash = $usuario['pin_hash'] ?? null;
+
+        if (!$hash) {
+            return ['valido' => false, 'erro' => 'O autorizador ainda nÃ£o configurou o PIN.'];
+        }
+
+        $tentativas = (int) ($usuario['pin_tentativas'] ?? 0);
+        $bloqueadoAte = $usuario['pin_bloqueado_ate'] ?? null;
+
+        if ($bloqueadoAte && strtotime((string) $bloqueadoAte) > time()) {
+            return ['valido' => false, 'erro' => 'PIN bloqueado temporariamente.'];
+        }
+
+        if (!password_verify($pin, (string) $hash)) {
+            $tentativas++;
+
+            $novoBloqueio = null;
+
+            if ($tentativas >= self::MAX_TENTATIVAS_PIN) {
+                $novoBloqueio = date(
+                    'Y-m-d H:i:s',
+                    time() + self::BLOQUEIO_PIN_MINUTOS * 60
+                );
+                $tentativas = 0;
+            }
+
+            $stmt = $this->pdo->prepare(
+                "UPDATE usuarios
+                 SET pin_tentativas=?, pin_bloqueado_ate=?
+                 WHERE id=?"
+            );
+
+            $stmt->execute([$tentativas, $novoBloqueio, $autorizadorId]);
+
+            return [
+                'valido' => false,
+                'erro' => $novoBloqueio
+                    ? 'Limite de tentativas atingido. PIN bloqueado por 15 minutos.'
+                    : 'PIN incorrecto.'
+            ];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "UPDATE usuarios
+             SET pin_tentativas=0, pin_bloqueado_ate=NULL
+             WHERE id=?"
+        );
+        $stmt->execute([$autorizadorId]);
+
+        return [
+            'valido' => true,
+            'autorizador_id' => $autorizadorId,
+            'autorizador_nome' => $usuario['nome'] ?? null,
+            'nivel' => $nivel
+        ];
+    }
+
+    /**
+     * Valida o PIN numa transacÃ§Ã£o independente.
+     * As tentativas falhadas ficam registadas mesmo que a venda seja cancelada.
+     */
+    public function validarPin(
+        int $autorizadorId,
+        int $operadorId,
+        string $pin
+    ): array {
+        if ($this->pdo->inTransaction()) {
+            throw new RuntimeException(
+                'A validaÃ§Ã£o inicial do PIN deve ocorrer antes da transacÃ§Ã£o da venda.'
+            );
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $resultado = $this->validarPinDentroTransacao(
+                $autorizadorId,
+                $operadorId,
+                $pin
+            );
+
+            $this->pdo->commit();
+
+            return $resultado;
+
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Regista um movimento de stock.
+     *
+     * Campos obrigatÃ³rios:
+     * produto_id, quantidade, usuario_id, tipo.
+     *
+     * Para permitir saldo negativo:
+     * autorizador_id e pin.
+     *
+     * A quantidade deve ser assinada:
+     * positiva para entrada e negativa para saÃ­da.
+     */
+    /**
+     * Adiciona um registo Ã  fila de sincronizaÃ§Ã£o.
+     * Participa na transacÃ§Ã£o activa do chamador.
+     */
+    public function enfileirarRegisto(
+        string $tabela,
+        int $recordId,
+        string $uuid,
+        string $operacao,
+        array $payload
+    ): void {
+        $permitidas = [
+            'vendas',
+            'venda_itens',
+            'movimentos_estoque',
+            'autorizacoes_stock_negativo'
+        ];
+
+        if (!in_array($tabela, $permitidas, true)) {
+            throw new InvalidArgumentException('Tabela nÃ£o permitida para sincronizaÃ§Ã£o.');
+        }
+
+        if ($recordId <= 0 || trim($uuid) === '') {
+            throw new InvalidArgumentException('IdentificaÃ§Ã£o do registo invÃ¡lida.');
+        }
+
+        $this->enfileirar($tabela, $recordId, $uuid, $operacao, $payload);
+    }
+    public function registarMovimento(array $dados): array
+    {
+        $produtoId = (int) ($dados['produto_id'] ?? 0);
+        $usuarioId = (int) ($dados['usuario_id'] ?? 0);
+        $quantidade = (float) ($dados['quantidade'] ?? 0);
+        $tipo = trim((string) ($dados['tipo'] ?? ''));
+
+        if ($produtoId <= 0 || $usuarioId <= 0 || $tipo === '') {
+            throw new InvalidArgumentException('Dados obrigatÃ³rios do movimento em falta.');
+        }
+
+        if (!is_finite($quantidade) || $quantidade == 0.0) {
+            throw new InvalidArgumentException('Quantidade invÃ¡lida.');
+        }
+
+        if (abs($quantidade * 1000 - round($quantidade * 1000)) > 0.000001) {
+            throw new InvalidArgumentException('A quantidade nÃ£o pode exceder trÃªs casas decimais.');
+        }
+
+        $armazemId = (int) ($dados['armazem_id'] ?? 0);
+        $referenciaTipo = $dados['referencia_tipo'] ?? null;
+        $referenciaId = $dados['referencia_id'] ?? null;
+        $referenciaUuid = $dados['referencia_uuid'] ?? null;
+        $autorizadorId = (int) ($dados['autorizador_id'] ?? 0);
+        $pin = (string) ($dados['pin'] ?? '');
+
+        $transacaoPropria = !$this->pdo->inTransaction();
+
+        if ($transacaoPropria) {
+            $this->pdo->beginTransaction();
+        }
+
+        try {
+            if ($armazemId <= 0) {
+                $armazemId = $this->obterArmazemPrincipal();
+            }
+
+            $stmt = $this->pdo->prepare(
+                "SELECT id,estoque FROM produtos
+                 WHERE id=? AND ativo=1 AND deleted_at IS NULL
+                 LIMIT 1"
+            );
+            $stmt->execute([$produtoId]);
+
+            $produto = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$produto) {
+                throw new RuntimeException('Produto nÃ£o encontrado ou inactivo.');
+            }
+
+            $stmt = $this->pdo->prepare(
+                "SELECT id,quantidade FROM estoque_armazem
+                 WHERE produto_id=? AND armazem_id=?
+                 LIMIT 1"
+            );
+            $stmt->execute([$produtoId, $armazemId]);
+
+            $stock = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            $saldoAnterior = $stock ? (float) $stock['quantidade'] : 0.0;
+            $saldoPosterior = round($saldoAnterior + $quantidade, 3);
+
+            $autorizacao = null;
+
+            if ($saldoPosterior < 0) {
+                $autorizacao = $dados['autorizacao_validada'] ?? null;
+
+                if (
+                    !is_array($autorizacao) ||
+                    empty($autorizacao['valido']) ||
+                    (int)($autorizacao['autorizador_id'] ?? 0) !== $autorizadorId ||
+                    (int)($autorizacao['autorizador_id'] ?? 0) === $usuarioId
+                ) {
+                    throw new RuntimeException(
+                        'Stock insuficiente. Ã‰ obrigatÃ³ria uma autorizaÃ§Ã£o PIN previamente validada.'
+                    );
+                }
+            }
+
+            $agora = date('Y-m-d H:i:s');
+
+            if ($stock) {
+                $stmt = $this->pdo->prepare(
+                    "UPDATE estoque_armazem
+                     SET quantidade=?,updated_at=?,sync_status=0
+                     WHERE id=?"
+                );
+
+                $stmt->execute([
+                    $saldoPosterior,
+                    $agora,
+                    (int) $stock['id']
+                ]);
+            } else {
+                $stmt = $this->pdo->prepare(
+                    "INSERT INTO estoque_armazem
+                     (uuid,armazem_id,produto_id,quantidade,created_at,updated_at,sync_status)
+                     VALUES (?,?,?,?,?,?,0)"
+                );
+
+                $stmt->execute([
+                    $this->uuid(),
+                    $armazemId,
+                    $produtoId,
+                    $saldoPosterior,
+                    $agora,
+                    $agora
+                ]);
+            }
+
+            $stmt = $this->pdo->prepare(
+                "SELECT COALESCE(SUM(quantidade),0)
+                 FROM estoque_armazem WHERE produto_id=?"
+            );
+            $stmt->execute([$produtoId]);
+
+            $saldoAgregado = round((float) $stmt->fetchColumn(), 3);
+
+            $stmt = $this->pdo->prepare(
+                "UPDATE produtos
+                 SET estoque=?,updated_at=?,sync_status=0
+                 WHERE id=?"
+            );
+
+            $stmt->execute([$saldoAgregado, $agora, $produtoId]);
+
+            $movimentoUuid = $this->uuid();
+
+            $stmt = $this->pdo->prepare(
+                "INSERT INTO movimentos_estoque
+                 (uuid,armazem_id,produto_id,tipo,quantidade,
+                  saldo_anterior,saldo_posterior,referencia_tipo,
+                  referencia_id,referencia_uuid,observacao,
+                  usuario_id,autorizado_por,dispositivo_uuid,
+                  created_at,sync_status)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)"
+            );
+
+            $stmt->execute([
+                $movimentoUuid,
+                $armazemId,
+                $produtoId,
+                $tipo,
+                $quantidade,
+                $saldoAnterior,
+                $saldoPosterior,
+                $referenciaTipo,
+                $referenciaId,
+                $referenciaUuid,
+                $dados['observacao'] ?? null,
+                $usuarioId,
+                $autorizacao ? $autorizadorId : null,
+                $dados['dispositivo_uuid'] ?? null,
+                $agora
+            ]);
+
+            $movimentoId = (int) $this->pdo->lastInsertId();
+
+            $movimentoPayload = [
+                'id' => $movimentoId,
+                'uuid' => $movimentoUuid,
+                'armazem_id' => $armazemId,
+                'produto_id' => $produtoId,
+                'tipo' => $tipo,
+                'quantidade' => $quantidade,
+                'saldo_anterior' => $saldoAnterior,
+                'saldo_posterior' => $saldoPosterior,
+                'referencia_tipo' => $referenciaTipo,
+                'referencia_id' => $referenciaId,
+                'referencia_uuid' => $referenciaUuid,
+                'usuario_id' => $usuarioId,
+                'autorizado_por' => $autorizacao ? $autorizadorId : null,
+                'created_at' => $agora
+            ];
+
+            $this->enfileirar(
+                'movimentos_estoque',
+                $movimentoId,
+                $movimentoUuid,
+                'INSERT',
+                $movimentoPayload
+            );
+
+            $autorizacaoUuid = null;
+
+            if ($autorizacao) {
+                $autorizacaoUuid = $this->uuid();
+
+                $stmt = $this->pdo->prepare(
+                    "INSERT INTO autorizacoes_stock_negativo
+                     (uuid,venda_id,venda_uuid,dispositivo_uuid,
+                      armazem_id,produto_id,operador_id,autorizador_id,
+                      stock_disponivel,quantidade_solicitada,
+                      quantidade_em_falta,motivo,origem,estado,
+                      pin_validado,created_at,sync_status)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)"
+                );
+
+                $stmt->execute([
+                    $autorizacaoUuid,
+                    $dados['venda_id'] ?? null,
+                    $dados['venda_uuid'] ?? null,
+                    $dados['dispositivo_uuid'] ?? null,
+                    $armazemId,
+                    $produtoId,
+                    $usuarioId,
+                    $autorizadorId,
+                    $saldoAnterior,
+                    abs($quantidade),
+                    abs(min(0, $saldoPosterior)),
+                    $dados['motivo_autorizacao'] ?? 'AutorizaÃ§Ã£o de stock negativo',
+                    'offline',
+                    'pendente_sync',
+                    1,
+                    $agora
+                ]);
+
+                $autorizacaoId = (int) $this->pdo->lastInsertId();
+
+                $this->enfileirar(
+                    'autorizacoes_stock_negativo',
+                    $autorizacaoId,
+                    $autorizacaoUuid,
+                    'INSERT',
+                    [
+                        'id' => $autorizacaoId,
+                        'uuid' => $autorizacaoUuid,
+                        'venda_uuid' => $dados['venda_uuid'] ?? null,
+                        'armazem_id' => $armazemId,
+                        'produto_id' => $produtoId,
+                        'operador_id' => $usuarioId,
+                        'autorizador_id' => $autorizadorId,
+                        'stock_disponivel' => $saldoAnterior,
+                        'quantidade_solicitada' => abs($quantidade),
+                        'quantidade_em_falta' => abs(min(0, $saldoPosterior)),
+                        'origem' => 'offline',
+                        'estado' => 'pendente_sync',
+                        'pin_validado' => 1,
+                        'created_at' => $agora
+                    ]
+                );
+            }
+
+            if ($transacaoPropria) {
+                $this->pdo->commit();
+            }
+
+            return [
+                'success' => true,
+                'movimento_id' => $movimentoId,
+                'movimento_uuid' => $movimentoUuid,
+                'autorizacao_uuid' => $autorizacaoUuid,
+                'produto_id' => $produtoId,
+                'armazem_id' => $armazemId,
+                'saldo_anterior' => $saldoAnterior,
+                'saldo_posterior' => $saldoPosterior,
+                'saldo_agregado' => $saldoAgregado,
+                'autorizado' => $autorizacao !== null
+            ];
+
+        } catch (Throwable $e) {
+            if ($transacaoPropria && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+}
+
+----- client/services/SyncService.php -----
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/BackofficeApiClient.php';
+
+class SyncService
+{
+    private PDO $pdo;
+    private BackofficeApiClient $api;
+
+    public function __construct()
+    {
+        $this->pdo = Database::conectarLocal();
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->api = new BackofficeApiClient();
+    }
+
+    private function uuidLocal(string $tabela, $id): ?string
+    {
+        $permitidas = [
+            'usuarios',
+            'clientes',
+            'produtos',
+            'armazens',
+            'vendas'
+        ];
+
+        if (!in_array($tabela, $permitidas, true) || $id === null || $id === '') {
+            return null;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT uuid FROM {$tabela} WHERE id = ? LIMIT 1"
+        );
+        $stmt->execute([$id]);
+
+        $uuid = $stmt->fetchColumn();
+
+        return $uuid === false || $uuid === null || $uuid === ''
+            ? null
+            : (string)$uuid;
+    }
+
+    private function enriquecer(string $tabela, array $p): array
+    {
+        switch ($tabela) {
+            case 'vendas':
+                if (!empty($p['usuario_id'])) {
+                    $p['usuario_uuid'] = $this->uuidLocal(
+                        'usuarios',
+                        $p['usuario_id']
+                    );
+                }
+
+                if (!empty($p['cliente_id'])) {
+                    $p['cliente_uuid'] = $this->uuidLocal(
+                        'clientes',
+                        $p['cliente_id']
+                    );
+                }
+                break;
+
+            case 'venda_itens':
+                if (empty($p['venda_uuid']) && !empty($p['venda_id'])) {
+                    $p['venda_uuid'] = $this->uuidLocal(
+                        'vendas',
+                        $p['venda_id']
+                    );
+                }
+
+                if (!empty($p['produto_id'])) {
+                    $p['produto_uuid'] = $this->uuidLocal(
+                        'produtos',
+                        $p['produto_id']
+                    );
+                }
+                break;
+
+            case 'movimentos_estoque':
+                if (!empty($p['armazem_id'])) {
+                    $p['armazem_uuid'] = $this->uuidLocal(
+                        'armazens',
+                        $p['armazem_id']
+                    );
+                }
+
+                if (!empty($p['produto_id'])) {
+                    $p['produto_uuid'] = $this->uuidLocal(
+                        'produtos',
+                        $p['produto_id']
+                    );
+                }
+
+                if (!empty($p['usuario_id'])) {
+                    $p['usuario_uuid'] = $this->uuidLocal(
+                        'usuarios',
+                        $p['usuario_id']
+                    );
+                }
+
+                if (!empty($p['autorizado_por'])) {
+                    $p['autorizador_uuid'] = $this->uuidLocal(
+                        'usuarios',
+                        $p['autorizado_por']
+                    );
+                }
+
+                if (
+                    empty($p['referencia_uuid']) &&
+                    ($p['referencia_tipo'] ?? '') === 'venda' &&
+                    !empty($p['referencia_id'])
+                ) {
+                    $p['referencia_uuid'] = $this->uuidLocal(
+                        'vendas',
+                        $p['referencia_id']
+                    );
+                }
+                break;
+
+            case 'autorizacoes_stock_negativo':
+                if (!empty($p['armazem_id'])) {
+                    $p['armazem_uuid'] = $this->uuidLocal(
+                        'armazens',
+                        $p['armazem_id']
+                    );
+                }
+
+                if (!empty($p['produto_id'])) {
+                    $p['produto_uuid'] = $this->uuidLocal(
+                        'produtos',
+                        $p['produto_id']
+                    );
+                }
+
+                if (!empty($p['operador_id'])) {
+                    $p['operador_uuid'] = $this->uuidLocal(
+                        'usuarios',
+                        $p['operador_id']
+                    );
+                }
+
+                if (!empty($p['autorizador_id'])) {
+                    $p['autorizador_uuid'] = $this->uuidLocal(
+                        'usuarios',
+                        $p['autorizador_id']
+                    );
+                }
+
+                if (
+                    empty($p['venda_uuid']) &&
+                    !empty($p['venda_id'])
+                ) {
+                    $p['venda_uuid'] = $this->uuidLocal(
+                        'vendas',
+                        $p['venda_id']
+                    );
+                }
+                break;
+        }
+
+        return $p;
+    }
+
+    private function atualizarFilaSucesso(array $linha, ?int $resultadoId): void
+    {
+        $stmt = $this->pdo->prepare("
+            UPDATE sync_queue
+            SET status = 'sincronizado',
+                sincronizado_em = datetime('now'),
+                erro = NULL,
+                updated_at = datetime('now')
+            WHERE id = :id
+        ");
+
+        $stmt->execute([':id' => $linha['id']]);
+
+        $tabela = (string)$linha['table_name'];
+        $permitidas = [
+            'vendas',
+            'venda_itens',
+            'movimentos_estoque',
+            'autorizacoes_stock_negativo'
+        ];
+
+        if (in_array($tabela, $permitidas, true)) {
+            $stmt = $this->pdo->prepare("
+                UPDATE {$tabela}
+                SET sync_status = 'sincronizado'
+                WHERE id = ?
+            ");
+            $stmt->execute([$linha['record_id']]);
+        }
+    }
+
+    private function atualizarFilaErro(array $linha, string $erro): void
+    {
+        $stmt = $this->pdo->prepare("
+            UPDATE sync_queue
+            SET tentativas = tentativas + 1,
+                erro = :erro,
+                updated_at = datetime('now')
+            WHERE id = :id
+        ");
+
+        $stmt->execute([
+            ':erro' => mb_substr($erro, 0, 1000),
+            ':id' => $linha['id']
+        ]);
+    }
+
+    public function sincronizarPendentes(): array
+    {
+        $resumo = [
+            'sucesso' => true,
+            'enviadas' => 0,
+            'sincronizadas' => 0,
+            'falhas' => 0,
+            'mensagens' => []
+        ];
+
+        try {
+            $stmt = $this->pdo->query("
+                SELECT
+                    id,
+                    table_name,
+                    record_id,
+                    uuid,
+                    operation,
+                    payload,
+                    payload_hash,
+                    prioridade,
+                    tentativas
+                FROM sync_queue
+                WHERE status = 'pendente'
+                ORDER BY
+                    CASE table_name
+                        WHEN 'vendas' THEN 1
+                        WHEN 'venda_itens' THEN 2
+                        WHEN 'autorizacoes_stock_negativo' THEN 3
+                        WHEN 'movimentos_estoque' THEN 4
+                        ELSE 9
+                    END,
+                    id ASC
+                LIMIT 100
+            ");
+
+            $linhas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            if (!$linhas) {
+                $resumo['mensagens'][] = 'NÃ£o existem operaÃ§Ãµes pendentes.';
+                return $resumo;
+            }
+
+            $lotes = [];
+            $linhasPorUuid = [];
+
+            foreach ($linhas as $linha) {
+                $uuid = (string)$linha['uuid'];
+                $original = (string)$linha['payload'];
+
+                $hashOriginal = hash('sha256', $original);
+
+                if (
+                    !empty($linha['payload_hash']) &&
+                    !hash_equals(
+                        strtolower((string)$linha['payload_hash']),
+                        $hashOriginal
+                    )
+                ) {
+                    $this->atualizarFilaErro(
+                        $linha,
+                        'Hash do payload local nÃ£o corresponde ao conteÃºdo.'
+                    );
+                    $resumo['falhas']++;
+                    continue;
+                }
+
+                $payload = json_decode($original, true);
+
+                if (!is_array($payload)) {
+                    $this->atualizarFilaErro(
+                        $linha,
+                        'Payload local nÃ£o contÃ©m JSON vÃ¡lido.'
+                    );
+                    $resumo['falhas']++;
+                    continue;
+                }
+
+                $tabela = (string)$linha['table_name'];
+
+                try {
+                    $payload['uuid'] = $uuid;
+                    $payload = $this->enriquecer($tabela, $payload);
+
+                    $payloadJson = json_encode(
+                        $payload,
+                        JSON_UNESCAPED_UNICODE |
+                        JSON_UNESCAPED_SLASHES |
+                        JSON_PRESERVE_ZERO_FRACTION
+                    );
+
+                    if ($payloadJson === false) {
+                        throw new RuntimeException('Falha ao codificar payload.');
+                    }
+
+                    $lotes[] = [
+                        'uuid' => $uuid,
+                        'table_name' => $tabela,
+                        'operation' => (string)$linha['operation'],
+                        'payload_hash' => hash('sha256', $payloadJson),
+                        'payload_json' => $payloadJson
+                    ];
+
+                    $linhasPorUuid[$uuid] = $linha;
+
+                } catch (Throwable $e) {
+                    $this->atualizarFilaErro($linha, $e->getMessage());
+                    $resumo['falhas']++;
+                }
+            }
+
+            if (!$lotes) {
+                $resumo['sucesso'] = $resumo['falhas'] === 0;
+                return $resumo;
+            }
+
+            $resposta = $this->api->enviarOperacoes($lotes);
+
+            if (!$resposta['sucesso']) {
+                foreach ($linhasPorUuid as $linha) {
+                    $this->atualizarFilaErro(
+                        $linha,
+                        (string)$resposta['mensagem']
+                    );
+                }
+
+                $resumo['falhas'] += count($linhasPorUuid);
+                $resumo['sucesso'] = false;
+                $resumo['mensagens'][] = $resposta['mensagem'];
+
+                return $resumo;
+            }
+
+            $resumo['enviadas'] = count($lotes);
+
+            foreach ($resposta['resultados'] as $resultado) {
+                $uuid = (string)($resultado['uuid'] ?? '');
+
+                if (!isset($linhasPorUuid[$uuid])) {
+                    continue;
+                }
+
+                $linha = $linhasPorUuid[$uuid];
+
+                if (($resultado['sucesso'] ?? false) === true) {
+                    $this->atualizarFilaSucesso(
+                        $linha,
+                        isset($resultado['resultado_id'])
+                            ? (int)$resultado['resultado_id']
+                            : null
+                    );
+
+                    $resumo['sincronizadas']++;
+                } else {
+                    $this->atualizarFilaErro(
+                        $linha,
+                        (string)($resultado['mensagem'] ?? 'OperaÃ§Ã£o recusada.')
+                    );
+
+                    $resumo['falhas']++;
+                }
+            }
+
+            // Qualquer UUID sem resposta permanece pendente.
+            $respondidos = [];
+
+            foreach ($resposta['resultados'] as $r) {
+                if (isset($r['uuid'])) {
+                    $respondidos[(string)$r['uuid']] = true;
+                }
+            }
+
+            foreach ($linhasPorUuid as $uuid => $linha) {
+                if (!isset($respondidos[$uuid])) {
+                    $this->atualizarFilaErro(
+                        $linha,
+                        'O servidor nÃ£o confirmou esta operaÃ§Ã£o.'
+                    );
+                    $resumo['falhas']++;
+                }
+            }
+
+            $resumo['sucesso'] = $resumo['falhas'] === 0;
+
+        } catch (Throwable $e) {
+            error_log('[SYNC_SERVICE] ' . $e->getMessage());
+
+            $resumo['sucesso'] = false;
+            $resumo['mensagens'][] = $e->getMessage();
+        }
+
+        return $resumo;
+    }
+
+    // Compatibilidade com chamadas antigas.
+    public static function syncVendas(): array
+    {
+        return (new self())->sincronizarPendentes();
+    }
+
+    public static function syncProdutos(): array
+    {
+        return (new self())->sincronizarPendentes();
+    }
+
+    public static function syncClientes(): array
+    {
+        return (new self())->sincronizarPendentes();
+    }
+
+    public static function syncCaixa(): array
+    {
+        return (new self())->sincronizarPendentes();
+    }
+}
+
+----- client/config/database.php -----
+<?php
+
+class Database
+{
+    private static $local = null;
+
+    /**
+     * =========================
+     * SQLITE LOCAL (OFFLINE)
+     * =========================
+     */
+    public static function conectarLocal(): PDO
+    {
+        if (self::$local === null) {
+
+            $dbPath = __DIR__ . '/../localdb/mambo_local.db';
+
+            self::$local = new PDO("sqlite:" . $dbPath);
+            self::$local->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        }
+
+        return self::$local;
+    }
+
+    /**
+ * =========================
+ * MYSQL REMOTO (CONFIG / SYNC)
+ * =========================
+ */
+public static function conectarRemoto(): PDO
+{
+    $host = "localhost";
+
+    // ALTERAR PARA O NOME REAL DA SUA BASE
+    $dbname = "mambo_system_95";
+
+    $user = "root";
+    $pass = "";
+
+    return new PDO(
+        "mysql:host=$host;dbname=$dbname;charset=utf8mb4",
+        $user,
+        $pass,
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_TIMEOUT => 3
+        ]
+    );
+}
+}
+
+----- config/database.php -----
+<?php
+class Database {
+    public static function conectar() {
+        $host = 'localhost';
+        $db   = 'mambo_system_95';
+        $user = 'root';
+        $pass = ''; // Se estiver usando XAMPP padrÃ£o, a senha geralmente Ã© vazia
+        $charset = 'utf8mb4';
+
+        $dsn = "mysql:host=$host;dbname=$db;charset=$charset";
+
+        $options = [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+        ];
+
+        try {
+            return new PDO($dsn, $user, $pass, $options);
+        } catch (PDOException $e) {
+            die('Erro ao conectar ao banco de dados: ' . $e->getMessage());
+        }
+    }
+}
+
+----- server/services/ClienteService.php -----
+<?php
+
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../helpers/uuid.php';
+
+class ClienteService {
+
+    private $pdo;
+
+    public function __construct() {
+        $this->pdo = Database::conectar();
+    }
+
+    /**
+     * Buscar clientes por nome ou telefone
+     */
+    public function buscar($termo) {
+
+        $stmt = $this->pdo->prepare("
+            SELECT id, nome, apelido, telefone, email
+            FROM clientes
+            WHERE nome LIKE ?
+               OR apelido LIKE ?
+               OR telefone LIKE ?
+            ORDER BY nome ASC
+            LIMIT 20
+        ");
+
+        $like = "%$termo%";
+
+        $stmt->execute([$like, $like, $like]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Buscar cliente por ID
+     */
+    public function getById($id) {
+
+        $stmt = $this->pdo->prepare("
+            SELECT * FROM clientes WHERE id = ? LIMIT 1
+        ");
+
+        $stmt->execute([$id]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Criar cliente
+     */
+    public function criar($data) {
+
+        $uuid = mamboGerarUuidV4();
+
+        $stmt = $this->pdo->prepare("
+            INSERT INTO clientes (uuid, nome, apelido, telefone, email, morada)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ");
+
+        $stmt->execute([
+            $uuid,
+            $data['nome'],
+            $data['apelido'] ?? null,
+            $data['telefone'],
+            $data['email'] ?? null,
+            $data['morada'] ?? null
+        ]);
+
+        return $this->pdo->lastInsertId();
+    }
+}
+
+----- server/api/pos/sincronizar.php -----
+<?php
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../../services/DispositivoService.php';
+
+function resposta(int $http, array $dados): never
+{
+    http_response_code($http);
+    echo json_encode(
+        $dados,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+    exit;
+}
+
+function obterIdPorUuid(
+    PDO $pdo,
+    string $tabela,
+    string $uuid
+): ?int {
+    $permitidas = [
+        'usuarios',
+        'clientes',
+        'produtos',
+        'armazens',
+        'vendas'
+    ];
+
+    if (!in_array($tabela, $permitidas, true)) {
+        throw new RuntimeException('Tabela de referÃƒÂªncia invÃƒÂ¡lida.');
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT id FROM {$tabela} WHERE uuid = ? LIMIT 1"
+    );
+    $stmt->execute([$uuid]);
+
+    $id = $stmt->fetchColumn();
+
+    return $id === false ? null : (int)$id;
+}
+
+function uuidValido(string $uuid): bool
+{
+    return (bool)preg_match(
+        '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+        $uuid
+    );
+}
+
+function campoUuid(array $payload, string $campo): string
+{
+    $uuid = trim((string)($payload[$campo] ?? ''));
+
+    if (!uuidValido($uuid)) {
+        throw new RuntimeException("ReferÃƒÂªncia UUID invÃƒÂ¡lida: {$campo}");
+    }
+
+    return $uuid;
+}
+
+function processarVenda(PDO $pdo, array $p): int
+{
+    $uuid = campoUuid($p, 'uuid');
+
+    $usuarioId = null;
+    if (!empty($p['usuario_uuid'])) {
+        $usuarioId = obterIdPorUuid(
+            $pdo,
+            'usuarios',
+            campoUuid($p, 'usuario_uuid')
+        );
+
+        if ($usuarioId === null) {
+            throw new RuntimeException('Operador nÃƒÂ£o encontrado no Back Office.');
+        }
+    }
+
+    $clienteId = null;
+    if (!empty($p['cliente_uuid'])) {
+        $clienteId = obterIdPorUuid(
+            $pdo,
+            'clientes',
+            campoUuid($p, 'cliente_uuid')
+        );
+
+        if ($clienteId === null) {
+            throw new RuntimeException('Cliente nÃƒÂ£o encontrado no Back Office.');
+        }
+    }
+
+    $metodo = trim((string)($p['metodo_pagamento'] ?? 'dinheiro'));
+    $status = (string)($p['status'] ?? 'concluida');
+
+    if (!in_array($status, ['concluida', 'cancelada'], true)) {
+        throw new RuntimeException('Estado de venda invÃƒÂ¡lido.');
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO vendas (
+            uuid,
+            usuario_id,
+            cliente_id,
+            subtotal,
+            desconto,
+            metodo_pagamento,
+            total,
+            valor_pago,
+            troco,
+            status
+        ) VALUES (
+            :uuid,
+            :usuario,
+            :cliente,
+            :subtotal,
+            :desconto,
+            :metodo,
+            :total,
+            :pago,
+            :troco,
+            :status
+        )
+    ");
+
+    $stmt->execute([
+        ':uuid' => $uuid,
+        ':usuario' => $usuarioId,
+        ':cliente' => $clienteId,
+        ':subtotal' => (float)($p['subtotal'] ?? 0),
+        ':desconto' => (float)($p['desconto'] ?? 0),
+        ':metodo' => $metodo,
+        ':total' => (float)($p['total'] ?? 0),
+        ':pago' => (float)($p['valor_recebido'] ?? 0),
+        ':troco' => (float)($p['troco'] ?? 0),
+        ':status' => $status
+    ]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+function processarItem(PDO $pdo, array $p): int
+{
+    $uuid = campoUuid($p, 'uuid');
+    $vendaUuid = campoUuid($p, 'venda_uuid');
+    $produtoUuid = campoUuid($p, 'produto_uuid');
+
+    $vendaId = obterIdPorUuid($pdo, 'vendas', $vendaUuid);
+    $produtoId = obterIdPorUuid($pdo, 'produtos', $produtoUuid);
+
+    if ($vendaId === null) {
+        throw new RuntimeException('Venda ainda nÃƒÂ£o recebida no Back Office.');
+    }
+
+    if ($produtoId === null) {
+        throw new RuntimeException('Produto nÃƒÂ£o encontrado no Back Office.');
+    }
+
+    $quantidade = (float)($p['quantidade'] ?? 0);
+
+    if ($quantidade <= 0 || floor($quantidade) !== $quantidade) {
+        throw new RuntimeException(
+            'A quantidade do artigo deve ser um nÃƒÂºmero inteiro positivo.'
+        );
+    }
+
+    $produto = $pdo->prepare("
+        SELECT codigo_barra, nome
+        FROM produtos
+        WHERE id = ?
+        LIMIT 1
+    ");
+    $produto->execute([$produtoId]);
+    $dadosProduto = $produto->fetch(PDO::FETCH_ASSOC);
+
+    if (!$dadosProduto || trim((string)$dadosProduto['codigo_barra']) === '') {
+        throw new RuntimeException('Produto sem cÃƒÂ³digo de barras vÃƒÂ¡lido.');
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO produtos_vendidos (
+            uuid,
+            venda_id,
+            produto_id,
+            quantidade,
+            preco_unitario,
+            codigo_barra,
+            nome_produto,
+            subtotal,
+            data_venda
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $vendaId,
+        $produtoId,
+        (int)$quantidade,
+        (float)($p['preco'] ?? 0),
+        $dadosProduto['codigo_barra'],
+        (string)($p['nome_produto'] ?? $dadosProduto['nome']),
+        (float)($p['subtotal'] ?? 0)
+    ]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+function processarMovimento(
+    PDO $pdo,
+    array $p,
+    string $dispositivoUuid
+): int {
+    $uuid = campoUuid($p, 'uuid');
+
+    $armazemId = obterIdPorUuid(
+        $pdo,
+        'armazens',
+        campoUuid($p, 'armazem_uuid')
+    );
+
+    $produtoId = obterIdPorUuid(
+        $pdo,
+        'produtos',
+        campoUuid($p, 'produto_uuid')
+    );
+
+    if ($armazemId === null || $produtoId === null) {
+        throw new RuntimeException('ArmazÃƒÂ©m ou produto nÃƒÂ£o encontrado.');
+    }
+
+    $usuarioId = null;
+    if (!empty($p['usuario_uuid'])) {
+        $usuarioId = obterIdPorUuid(
+            $pdo,
+            'usuarios',
+            campoUuid($p, 'usuario_uuid')
+        );
+    }
+
+    $autorizadorId = null;
+    if (!empty($p['autorizador_uuid'])) {
+        $autorizadorId = obterIdPorUuid(
+            $pdo,
+            'usuarios',
+            campoUuid($p, 'autorizador_uuid')
+        );
+    }
+
+    $referenciaId = null;
+    if (!empty($p['referencia_uuid'])) {
+        $referenciaId = obterIdPorUuid(
+            $pdo,
+            'vendas',
+            campoUuid($p, 'referencia_uuid')
+        );
+
+        if ($referenciaId === null) {
+            throw new RuntimeException('Venda associada ao movimento ainda nÃƒÂ£o recebida.');
+        }
+    }
+
+    $quantidade = (float)($p['quantidade'] ?? 0);
+    $saldoPosterior = (float)($p['saldo_posterior'] ?? 0);
+
+    $stmt = $pdo->prepare("
+        INSERT INTO movimentos_estoque (
+            uuid,
+            armazem_id,
+            produto_id,
+            tipo,
+            quantidade,
+            saldo_anterior,
+            saldo_posterior,
+            referencia_tipo,
+            referencia_id,
+            referencia_uuid,
+            observacao,
+            usuario_id,
+            autorizado_por,
+            dispositivo_uuid,
+            created_at
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $armazemId,
+        $produtoId,
+        (string)($p['tipo'] ?? 'ajuste'),
+        $quantidade,
+        (float)($p['saldo_anterior'] ?? 0),
+        $saldoPosterior,
+        $p['referencia_tipo'] ?? null,
+        $referenciaId,
+        $p['referencia_uuid'] ?? null,
+        $p['observacao'] ?? null,
+        $usuarioId,
+        $autorizadorId,
+        $dispositivoUuid,
+        $p['created_at'] ?? gmdate('Y-m-d H:i:s')
+    ]);
+    $movimentoId = (int)$pdo->lastInsertId();
+
+    // Actualizar o saldo do armazÃƒÂ©m com o saldo posterior
+    // apenas depois de inserir o movimento.
+    $stock = $pdo->prepare("
+        SELECT id
+        FROM estoque_armazem
+        WHERE armazem_id = ? AND produto_id = ?
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $stock->execute([$armazemId, $produtoId]);
+    $stockId = $stock->fetchColumn();
+
+    if ($stockId !== false) {
+        $update = $pdo->prepare("
+            UPDATE estoque_armazem
+            SET quantidade = ?, updated_at = UTC_TIMESTAMP()
+            WHERE id = ?
+        ");
+        $update->execute([$saldoPosterior, $stockId]);
+    } else {
+        $novoUuid = sprintf(
+            '%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+            random_int(0, 65535), random_int(0, 65535),
+            random_int(0, 65535),
+            random_int(0, 4095) | 0x4000,
+            random_int(0, 16383) | 0x8000,
+            random_int(0, 65535), random_int(0, 65535),
+            random_int(0, 65535)
+        );
+
+        $insert = $pdo->prepare("
+            INSERT INTO estoque_armazem (
+                uuid, armazem_id, produto_id, quantidade,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+        ");
+        $insert->execute([
+            $novoUuid,
+            $armazemId,
+            $produtoId,
+            $saldoPosterior
+        ]);
+    }
+
+    // O movimento ÃƒÂ© a ÃƒÂºnica fonte da alteraÃƒÂ§ÃƒÂ£o de stock nesta operaÃƒÂ§ÃƒÂ£o.
+    $updateProduto = $pdo->prepare("
+        UPDATE produtos
+        SET estoque = estoque + ?
+        WHERE id = ?
+    ");
+    $updateProduto->execute([$quantidade, $produtoId]);
+
+    return $movimentoId;
+}
+
+function processarAutorizacao(
+    PDO $pdo,
+    array $p,
+    string $dispositivoUuid
+): int {
+    $uuid = campoUuid($p, 'uuid');
+
+    $armazemId = obterIdPorUuid(
+        $pdo,
+        'armazens',
+        campoUuid($p, 'armazem_uuid')
+    );
+
+    $produtoId = obterIdPorUuid(
+        $pdo,
+        'produtos',
+        campoUuid($p, 'produto_uuid')
+    );
+
+    $operadorId = obterIdPorUuid(
+        $pdo,
+        'usuarios',
+        campoUuid($p, 'operador_uuid')
+    );
+
+    $autorizadorId = obterIdPorUuid(
+        $pdo,
+        'usuarios',
+        campoUuid($p, 'autorizador_uuid')
+    );
+
+    if (
+        $armazemId === null ||
+        $produtoId === null ||
+        $operadorId === null ||
+        $autorizadorId === null
+    ) {
+        throw new RuntimeException('ReferÃƒÂªncias da autorizaÃƒÂ§ÃƒÂ£o nÃƒÂ£o encontradas.');
+    }
+
+    if ($operadorId === $autorizadorId) {
+        throw new RuntimeException('O operador nÃƒÂ£o pode autorizar a prÃƒÂ³pria operaÃƒÂ§ÃƒÂ£o.');
+    }
+
+    if (($p['pin_validado'] ?? false) !== true && (int)($p['pin_validado'] ?? 0) !== 1) {
+        throw new RuntimeException('AutorizaÃƒÂ§ÃƒÂ£o sem validaÃƒÂ§ÃƒÂ£o de PIN.');
+    }
+
+    $vendaId = null;
+    $vendaUuid = $p['venda_uuid'] ?? null;
+
+    if ($vendaUuid !== null && $vendaUuid !== '') {
+        $vendaId = obterIdPorUuid(
+            $pdo,
+            'vendas',
+            campoUuid($p, 'venda_uuid')
+        );
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO autorizacoes_stock_negativo (
+            uuid,
+            venda_id,
+            venda_uuid,
+            dispositivo_uuid,
+            armazem_id,
+            produto_id,
+            operador_id,
+            autorizador_id,
+            stock_disponivel,
+            quantidade_solicitada,
+            quantidade_em_falta,
+            motivo,
+            origem,
+            estado,
+            pin_validado,
+            created_at,
+            sincronizado_em
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline',
+            'autorizada', 1, ?, UTC_TIMESTAMP()
+        )
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $vendaId,
+        $vendaUuid,
+        $dispositivoUuid,
+        $armazemId,
+        $produtoId,
+        $operadorId,
+        $autorizadorId,
+        (float)($p['stock_disponivel'] ?? 0),
+        (float)($p['quantidade_solicitada'] ?? 0),
+        (float)($p['quantidade_em_falta'] ?? 0),
+        (string)($p['motivo'] ?? 'AutorizaÃƒÂ§ÃƒÂ£o offline'),
+        $p['created_at'] ?? gmdate('Y-m-d H:i:s')
+    ]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    resposta(405, [
+        'sucesso' => false,
+        'mensagem' => 'MÃƒÂ©todo nÃƒÂ£o permitido.'
+    ]);
+}
+
+$raw = file_get_contents('php://input');
+$pedido = json_decode($raw, true);
+
+if (!is_array($pedido)) {
+    resposta(400, [
+        'sucesso' => false,
+        'mensagem' => 'JSON invÃƒÂ¡lido.'
+    ]);
+}
+
+$uuidDispositivo = trim((string)($pedido['uuid'] ?? ''));
+$chaveApi = trim((string)($pedido['chave_api'] ?? ''));
+
+if (!uuidValido($uuidDispositivo) || $chaveApi === '') {
+    resposta(400, [
+        'sucesso' => false,
+        'mensagem' => 'Credenciais do dispositivo invÃƒÂ¡lidas.'
+    ]);
+}
+
+try {
+    $dispositivo = new DispositivoService();
+
+    if (!$dispositivo->autenticar($uuidDispositivo, $chaveApi)) {
+        resposta(401, [
+            'sucesso' => false,
+            'mensagem' => 'Dispositivo nÃƒÂ£o autenticado ou revogado.'
+        ]);
+    }
+
+    $pdo = Database::conectar();
+    $operacoes = $pedido['operacoes'] ?? null;
+
+    if (!is_array($operacoes) || count($operacoes) > 100) {
+        resposta(400, [
+            'sucesso' => false,
+            'mensagem' => 'Lista de operaÃƒÂ§ÃƒÂµes invÃƒÂ¡lida ou demasiado grande.'
+        ]);
+    }
+
+    $resultados = [];
+
+    foreach ($operacoes as $op) {
+        $uuid = trim((string)($op['uuid'] ?? ''));
+        $tabela = (string)($op['table_name'] ?? '');
+        $operacao = strtoupper((string)($op['operation'] ?? ''));
+        $hash = strtolower((string)($op['payload_hash'] ?? ''));
+        $payloadJson = (string)($op['payload_json'] ?? '');
+
+        try {
+            if (!uuidValido($uuid)) {
+                throw new RuntimeException('UUID da operaÃƒÂ§ÃƒÂ£o invÃƒÂ¡lido.');
+            }
+
+            if ($operacao !== 'INSERT') {
+                throw new RuntimeException('OperaÃƒÂ§ÃƒÂ£o ainda nÃƒÂ£o suportada.');
+            }
+
+            if (!preg_match('/^[a-f0-9]{64}$/', $hash)) {
+                throw new RuntimeException('Hash da operaÃƒÂ§ÃƒÂ£o invÃƒÂ¡lido.');
+            }
+
+            if (!hash_equals($hash, hash('sha256', $payloadJson))) {
+                throw new RuntimeException('Hash do conteÃƒÂºdo nÃƒÂ£o corresponde.');
+            }
+
+            $payload = json_decode($payloadJson, true);
+
+            if (!is_array($payload)) {
+                throw new RuntimeException('ConteÃƒÂºdo da operaÃƒÂ§ÃƒÂ£o invÃƒÂ¡lido.');
+            }
+
+            $pdo->beginTransaction();
+
+            $check = $pdo->prepare("
+                SELECT table_name, payload_hash, resultado_id
+                FROM pos_sync_recebidos
+                WHERE uuid = ?
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $check->execute([$uuid]);
+            $existente = $check->fetch(PDO::FETCH_ASSOC);
+
+            if ($existente) {
+                $pdo->commit();
+
+                if (
+                    !hash_equals(
+                        (string)$existente['payload_hash'],
+                        $hash
+                    ) ||
+                    $existente['table_name'] !== $tabela
+                ) {
+                    throw new RuntimeException(
+                        'UUID jÃƒÂ¡ utilizado com conteÃƒÂºdo diferente.'
+                    );
+                }
+
+                $resultados[] = [
+                    'uuid' => $uuid,
+                    'sucesso' => true,
+                    'duplicado' => true,
+                    'resultado_id' => $existente['resultado_id']
+                ];
+                continue;
+            }
+
+            $resultadoId = null;
+
+            switch ($tabela) {
+                case 'vendas':
+                    $resultadoId = processarVenda($pdo, $payload);
+                    break;
+
+                case 'venda_itens':
+                    $resultadoId = processarItem($pdo, $payload);
+                    break;
+
+                case 'movimentos_estoque':
+                    $resultadoId = processarMovimento(
+                        $pdo,
+                        $payload,
+                        $uuidDispositivo
+                    );
+                    break;
+
+                case 'autorizacoes_stock_negativo':
+                    $resultadoId = processarAutorizacao(
+                        $pdo,
+                        $payload,
+                        $uuidDispositivo
+                    );
+                    break;
+
+                default:
+                    throw new RuntimeException(
+                        'Tipo de registo nÃƒÂ£o suportado: ' . $tabela
+                    );
+            }
+
+            $registo = $pdo->prepare("
+                INSERT INTO pos_sync_recebidos (
+                    uuid,
+                    table_name,
+                    operation,
+                    payload_hash,
+                    resultado_id,
+                    dispositivo_uuid,
+                    recebido_em
+                ) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+            ");
+
+            $registo->execute([
+                $uuid,
+                $tabela,
+                $operacao,
+                $hash,
+                $resultadoId,
+                $uuidDispositivo
+            ]);
+
+            $pdo->commit();
+
+            $resultados[] = [
+                'uuid' => $uuid,
+                'sucesso' => true,
+                'duplicado' => false,
+                'resultado_id' => $resultadoId
+            ];
+
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            error_log('[POS_SYNC] ' . $e->getMessage());
+
+            $resultados[] = [
+                'uuid' => $uuid,
+                'sucesso' => false,
+                'mensagem' => $e->getMessage()
+            ];
+        }
+    }
+
+    resposta(200, [
+        'sucesso' => true,
+        'mensagem' => 'Processamento da sincronizaÃƒÂ§ÃƒÂ£o concluÃƒÂ­do.',
+        'dispositivo_uuid' => $uuidDispositivo,
+        'resultados' => $resultados
+    ]);
+
+} catch (Throwable $e) {
+    error_log('[POS_SYNC_FATAL] ' . $e->getMessage());
+
+    resposta(500, [
+        'sucesso' => false,
+        'mensagem' => 'Erro interno no processamento da sincronizaÃƒÂ§ÃƒÂ£o.'
+    ]);
+}
+
+========== 2. PROCURAR FECHO DE CAIXA ==========
+
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 238
+Line       :                 saldo_final   REAL NULL,
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 240
+Line       :                 fechado_em    TEXT NULL,
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\public\caixa_session.php
+LineNumber : 8
+Line       : function fecharCaixaSessao() {
+
+
+
+
+========== 3. PRODUTORES DA SYNC_QUEUE ==========
+
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 444
+Line       :        11. TABELA: sync_queue — colunas novas
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 449
+Line       :     if (!tabelaExiste($pdo, 'sync_queue')) {
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 451
+Line       :             CREATE TABLE sync_queue (
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 468
+Line       :         ", "Tabela sync_queue criada", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 470
+Line       :         if (!colunaExiste($pdo, 'sync_queue', 'payload_hash'))
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 471
+Line       :             aplicar($pdo, "ALTER TABLE sync_queue ADD COLUMN payload_hash
+             TEXT", "sync_queue.payload_hash", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 472
+Line       :         if (!colunaExiste($pdo, 'sync_queue', 'prioridade'))
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 473
+Line       :             aplicar($pdo, "ALTER TABLE sync_queue ADD COLUMN prioridade INTEGER
+             DEFAULT 5", "sync_queue.prioridade", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 474
+Line       :         if (!colunaExiste($pdo, 'sync_queue', 'sincronizado_em'))
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 475
+Line       :             aplicar($pdo, "ALTER TABLE sync_queue ADD COLUMN sincronizado_em
+             TEXT NULL", "sync_queue.sincronizado_em", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 479
+Line       :         aplicar($pdo, "CREATE INDEX idx_sync_status ON sync_queue(status)",
+             "Índice sync_queue.status", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 481
+Line       :         aplicar($pdo, "CREATE INDEX idx_sync_prioridade ON
+             sync_queue(prioridade, created_at)", "Índice sync_queue.prioridade", $log,
+             $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 483
+Line       :         aplicar($pdo, "CREATE INDEX idx_sync_uuid ON sync_queue(uuid)", "Índice
+             sync_queue.uuid", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\localdb\migrate_v2.php
+LineNumber : 486
+Line       :         aplicar($pdo, "CREATE UNIQUE INDEX idx_sync_hash ON
+             sync_queue(payload_hash) WHERE payload_hash IS NOT NULL", "Índice único
+             sync_queue.payload_hash", $log, $erros);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 57
+Line       :     private function enfileirar(
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 64
+Line       :         if (!$this->tabelaExiste('sync_queue')) {
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 65
+Line       :             throw new RuntimeException('Tabela sync_queue não encontrada.');
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 68
+Line       :         $colunas = $this->colunas('sync_queue');
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 101
+Line       :                 'Estrutura sync_queue incompatível com o serviço de stock.'
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 108
+Line       :         $sql = 'INSERT INTO sync_queue (' .
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 350
+Line       :     public function enfileirarRegisto(
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 372
+Line       :         $this->enfileirar($tabela, $recordId, $uuid, $operacao, $payload);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 549
+Line       :             $this->enfileirar(
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\StockService.php
+LineNumber : 593
+Line       :                 $this->enfileirar(
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\SyncService.php
+LineNumber : 169
+Line       :             UPDATE sync_queue
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\SyncService.php
+LineNumber : 200
+Line       :             UPDATE sync_queue
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\SyncService.php
+LineNumber : 235
+Line       :                 FROM sync_queue
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\VendaService.php
+LineNumber : 381
+Line       :             $stockService->enfileirarRegisto(
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\services\VendaService.php
+LineNumber : 412
+Line       :                 $stockService->enfileirarRegisto(
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\sync\queue_processor.php
+LineNumber : 8
+Line       : $queue = $db->query("SELECT * FROM sync_queue WHERE
+             status='pending'")->fetchAll(PDO::FETCH_ASSOC);
+
+Path       : C:\xampp\htdocs\Mambo_system_sales_95\client\sync\queue_processor.php
+LineNumber : 29
+Line       :         $update = $db->prepare("UPDATE sync_queue SET status='done' WHERE
+             id=?");
+
+
+
+
+========== 4. AUDITORIA SQLITE ==========
+php.exe : PHP Fatal error:  strict_types declaration must be the very first statement in the
+script in C:\Users\Breezy Mambo\AppData\Local\Temp\mambo_auditoria_sync\auditar_local.php on
+line 2
+At line:168 char:1
++ & $PHP $LocalPhp $Root 2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PHP Fatal error...l.php on line 2:String) [], R
+   emoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+
+========== 5. AUDITORIA MYSQL BACK OFFICE ==========
+php.exe : PHP Fatal error:  strict_types declaration must be the very first statement in the
+script in C:\Users\Breezy Mambo\AppData\Local\Temp\mambo_auditoria_sync\auditar_remoto.php
+on line 2
+At line:236 char:1
++ & $PHP $RemotePhp $Root 2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PHP Fatal error...o.php on line 2:String) [], R
+   emoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+
+========== 6. OPERAÇÕES DA API ==========
+65: function processarVenda(PDO $pdo, array $p): int
+103: INSERT INTO vendas (
+144: function processarItem(PDO $pdo, array $p): int
+183: INSERT INTO produtos_vendidos (
+210: function processarMovimento(
+268: INSERT INTO movimentos_estoque (
+321: $update = $pdo->prepare("
+322: UPDATE estoque_armazem
+339: INSERT INTO estoque_armazem (
+354: UPDATE produtos
+363: function processarAutorizacao(
+423: INSERT INTO autorizacoes_stock_negativo (
+584: case 'vendas':
+588: case 'venda_itens':
+592: case 'movimentos_estoque':
+600: case 'autorizacoes_stock_negativo':
+608: default:
+615: INSERT INTO pos_sync_recebidos (
+
+========== 7. VALIDAR SINTAXE PHP ==========
+
+client/services/SyncService.php
+
+
+client/services/ClienteService.php
+
+
+client/services/ProdutoService.php
+
+
+client/services/StockService.php
+
+
+client/services/VendaService.php
+
+
+client/pos/abrir_caixa.php
+
+
+client/sync/auto_sync.php
+
+
+server/api/pos/sincronizar.php
+
+
+server/services/ClienteService.php
+
+
+========== AUDITORIA CONCLUÍDA ==========
+Relatório: C:\xampp\htdocs\Mambo_system_sales_95\backups\sincronizacao\AUDITORIA_PENDENCIAS.txt
+**********************
+Windows PowerShell transcript end
+End time: 20261231233117
+**********************
