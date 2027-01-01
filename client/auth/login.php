@@ -64,7 +64,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['usuario_id'] = $res['usuario']['id'];
                 $_SESSION['nome']       = $res['usuario']['nome'];
 
-                $nivel = strtolower(trim($res['usuario']['nivel']));
+                $nivel = strtolower(trim((string)($res['usuario']['nivel'] ?? '')));
+
+$_SESSION['usuario_nome'] = (string)($res['usuario']['nome'] ?? '');
+$_SESSION['logado'] = true;
+$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
 
                 // Guardar os dois formatos para compatibilidade
