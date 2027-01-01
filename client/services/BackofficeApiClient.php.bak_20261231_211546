@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/database.php';
+
+class BackofficeApiClient
+{
+    private PDO $pdo;
+
+    public function __construct()
+    {
+        $this->pdo = Database::conectarLocal();
+    }
+
+    private function obterConfiguracao(string $chave): string
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT valor FROM configuracoes WHERE chave = :chave LIMIT 1"
+        );
+
+        $stmt->execute([':chave' => $chave]);
+
+        return trim((string) $stmt->fetchColumn());
+    }
+
+    public function autenticarDispositivo(): array
+    {
+        if (!function_exists('curl_init')) {
+            return [
+                'sucesso' => false,
+                'http' => 0,
+                'mensagem' => 'A extensão cURL não está disponível.'
+            ];
+        }
+
+        try {
+            $baseUrl = rtrim($this->obterConfiguracao('backoffice_url'), '/');
+            $uuid = $this->obterConfiguracao('dispositivo_uuid');
+            $chaveApi = $this->obterConfiguracao('dispositivo_chave_api');
+
+            if ($baseUrl === '' || $uuid === '' || $chaveApi === '') {
+                return [
+                    'sucesso' => false,
+                    'http' => 0,
+                    'mensagem' => 'Configuração de ligação incompleta.'
+                ];
+            }
+
+            $partesUrl = parse_url($baseUrl);
+
+            if (
+                $partesUrl === false ||
+                !in_array($partesUrl['scheme'] ?? '', ['http', 'https'], true) ||
+                empty($partesUrl['host']) ||
+                isset($partesUrl['user']) ||
+                isset($partesUrl['pass']) ||
+                isset($partesUrl['query']) ||
+                isset($partesUrl['fragment'])
+            ) {
+                return [
+                    'sucesso' => false,
+                    'http' => 0,
+                    'mensagem' => 'Endereço do Back Office inválido.'
+                ];
+            }
+
+            if (!preg_match(
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+                $uuid
+            )) {
+                return [
+                    'sucesso' => false,
+                    'http' => 0,
+                    'mensagem' => 'UUID do dispositivo inválido.'
+                ];
+            }
+
+            if (!preg_match('/^[a-f0-9]{64}$/i', $chaveApi)) {
+                return [
+                    'sucesso' => false,
+                    'http' => 0,
+                    'mensagem' => 'Chave API do dispositivo inválida.'
+                ];
+            }
+
+            $url = $baseUrl . '/server/api/pos/conectar.php';
+
+            $payload = json_encode([
+                'uuid' => $uuid,
+                'chave_api' => $chaveApi
+            ], JSON_UNESCAPED_SLASHES);
+
+            if ($payload === false) {
+                return [
+                    'sucesso' => false,
+                    'http' => 0,
+                    'mensagem' => 'Não foi possível preparar o pedido.'
+                ];
+            }
+
+            $curl = curl_init($url);
+
+            curl_setopt_array($curl, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER => [
+                    'Content-Type: application/json',
+                    'Accept: application/json'
+                ],
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 15,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2
+            ]);
+
+            $resposta = curl_exec($curl);
+            $erroCurl = curl_errno($curl);
+            $codigoHttp = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+
+            curl_close($curl);
+
+            if ($resposta === false || $erroCurl !== 0) {
+                return [
+                    'sucesso' => false,
+                    'http' => $codigoHttp,
+                    'mensagem' => 'Não foi possível comunicar com o Back Office.'
+                ];
+            }
+
+            $dados = json_decode($resposta, true);
+
+            if (!is_array($dados)) {
+                return [
+                    'sucesso' => false,
+                    'http' => $codigoHttp,
+                    'mensagem' => 'O Back Office devolveu uma resposta inválida.'
+                ];
+            }
+
+            if ($codigoHttp !== 200 || ($dados['sucesso'] ?? false) !== true) {
+                return [
+                    'sucesso' => false,
+                    'http' => $codigoHttp,
+                    'mensagem' => (string) (
+                        $dados['mensagem'] ?? 'Falha na autenticação do dispositivo.'
+                    )
+                ];
+            }
+
+            return [
+                'sucesso' => true,
+                'http' => 200,
+                'mensagem' => (string) (
+                    $dados['mensagem'] ?? 'Dispositivo autenticado.'
+                ),
+                'dados' => [
+                    'uuid' => $uuid,
+                    'autenticado' => true,
+                    'servidor_utc' => $dados['dados']['servidor_utc'] ?? null
+                ]
+            ];
+
+        } catch (Throwable $e) {
+            error_log('[BACKOFFICE_API] Falha interna na autenticação.');
+            
+            return [
+                'sucesso' => false,
+                'http' => 0,
+                'mensagem' => 'Erro interno ao preparar a ligação ao Back Office.'
+            ];
+        }
+    }
+}

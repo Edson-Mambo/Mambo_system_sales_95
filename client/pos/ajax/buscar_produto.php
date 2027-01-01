@@ -1,31 +1,37 @@
 <?php
+
 session_start();
-header('Content-Type: application/json');
 
-require_once __DIR__ . '/../../../config/database.php';
+header('Content-Type: application/json; charset=utf-8');
 
-$pdo = Database::conectar();
+require_once __DIR__ . '/../../services/ProdutoService.php';
 
-$termo = trim($_GET['termo'] ?? '');
+try {
 
-if (!$termo) {
-    echo json_encode([]);
-    exit;
+    $termo = trim($_GET['termo'] ?? '');
+
+    if ($termo === '') {
+        echo json_encode([], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $produtoService = new ProdutoService();
+
+    $produtos = $produtoService->buscar($termo);
+
+    echo json_encode(
+        $produtos,
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+    );
+
+} catch (Throwable $e) {
+
+    http_response_code(500);
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'Erro ao pesquisar produtos.'
+    ], JSON_UNESCAPED_UNICODE);
+
+    error_log('Erro na pesquisa de produtos: ' . $e->getMessage());
 }
-
-$stmt = $pdo->prepare("
-    SELECT id, nome, codigo_barra, preco, estoque
-    FROM produtos
-    WHERE codigo_barra = ?
-       OR nome LIKE ?
-    LIMIT 20
-");
-
-$stmt->execute([
-    $termo,
-    "%{$termo}%"
-]);
-
-$produtos = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-echo json_encode($produtos);

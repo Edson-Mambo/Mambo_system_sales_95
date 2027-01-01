@@ -3,9 +3,10 @@
 namespace Services;
 
 use PDO;
-use Exception;
+use Throwable;
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/uuid.php';
 
 class ClienteService
 {
@@ -13,75 +14,268 @@ class ClienteService
 
     public function __construct()
     {
-        $this->pdo = \Database::conectar();
+        $this->pdo = \Database::conectarLocal();
 
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
     }
 
-    /* =========================
-       BUSCAR CLIENTES
-    ========================= */
-    public function buscar(string $termo = ''): array
+    private function agora(): string
     {
+        return (new \DateTimeImmutable(
+            'now',
+            new \DateTimeZone('Africa/Maputo')
+        ))->format('Y-m-d H:i:s');
+    }
+
+    private function executarTransacao(callable $callback)
+    {
+        $propria = !$this->pdo->inTransaction();
+
+        if ($propria) {
+            $this->pdo->beginTransaction();
+        }
+
         try {
+            $resultado = $callback();
 
-            $termo = trim($termo);
-
-            if (empty($termo)) {
-
-                $stmt = $this->pdo->query("
-                    SELECT *
-                    FROM clientes
-                    ORDER BY id DESC
-                    LIMIT 50
-                ");
-
-            } else {
-
-                $stmt = $this->pdo->prepare("
-                    SELECT *
-                    FROM clientes
-                    WHERE
-                        nome LIKE :termo
-                        OR apelido LIKE :termo
-                        OR telefone LIKE :termo
-                        OR nuit LIKE :termo
-                    ORDER BY nome ASC
-                    LIMIT 50
-                ");
-
-                $stmt->execute([
-                    ':termo' => "%{$termo}%"
-                ]);
+            if ($propria) {
+                $this->pdo->commit();
             }
 
-            $clientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            return $resultado;
 
-            return [
-                'success' => true,
-                'clientes' => $clientes
-            ];
+        } catch (Throwable $e) {
+            if ($propria && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
 
-        } catch (Exception $e) {
-
-            return [
-                'success' => false,
-                'message' => $e->getMessage()
-            ];
+            throw $e;
         }
     }
 
-    /* =========================
-       BUSCAR POR ID
-    ========================= */
+    private function valor(array $dados, array $chaves, string $padrao = ''): string
+    {
+        foreach ($chaves as $chave) {
+            if (array_key_exists($chave, $dados)) {
+                return trim((string)($dados[$chave] ?? ''));
+            }
+        }
+
+        return $padrao;
+    }
+
+    /**
+     * Prepara uma operação INSERT na fila.
+     *
+     * O UUID da fila identifica a operação.
+     * O UUID dentro do payload identifica o cliente.
+     */
+    private function enfileirarCliente(array $cliente): bool
+    {
+        $id = (int)$cliente['id'];
+
+        // Nunca recriar um cliente que já foi confirmado no servidor.
+        $historico = $this->pdo->prepare("
+            SELECT 1
+            FROM sync_queue
+            WHERE table_name = 'clientes'
+              AND record_id = ?
+              AND operation = 'INSERT'
+              AND status = 'sincronizado'
+            LIMIT 1
+        ");
+        $historico->execute([$id]);
+
+        if ($historico->fetchColumn()) {
+            return false;
+        }
+
+        $telefone = trim((string)($cliente['contacto'] ?? ''));
+
+        // Sem telefone: cancelar eventual INSERT ainda pendente.
+        if ($telefone === '') {
+            $cancelar = $this->pdo->prepare("
+                DELETE FROM sync_queue
+                WHERE table_name = 'clientes'
+                  AND record_id = ?
+                  AND operation = 'INSERT'
+                  AND status = 'pendente'
+            ");
+            $cancelar->execute([$id]);
+
+            return false;
+        }
+
+        $payload = [
+            'uuid'       => (string)$cliente['uuid'],
+            'nome'       => (string)$cliente['nome'],
+            'telefone'   => $telefone,
+            'email'      => $cliente['email'] ?? null,
+            'morada'     => $cliente['endereco'] ?? null,
+            'nuit'       => $cliente['nif'] ?? null,
+            'created_at' => $cliente['created_at'] ?? null,
+            'updated_at' => $cliente['updated_at'] ?? null,
+            'deleted_at' => $cliente['deleted_at'] ?? null
+        ];
+
+        $json = json_encode(
+            $payload,
+            JSON_UNESCAPED_UNICODE |
+            JSON_UNESCAPED_SLASHES |
+            JSON_THROW_ON_ERROR
+        );
+
+        $hash = hash('sha256', $json);
+        $agora = $this->agora();
+
+        // Se já existe INSERT pendente, actualizar o seu conteúdo.
+        // O UUID da operação original é preservado.
+        $pendente = $this->pdo->prepare("
+            SELECT id
+            FROM sync_queue
+            WHERE table_name = 'clientes'
+              AND record_id = ?
+              AND operation = 'INSERT'
+              AND status = 'pendente'
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        $pendente->execute([$id]);
+
+        $filaExistente = $pendente->fetch(\PDO::FETCH_ASSOC);
+
+        if ($filaExistente) {
+            $actualizar = $this->pdo->prepare("
+                UPDATE sync_queue
+                SET payload = ?,
+                    payload_hash = ?,
+                    tentativas = 0,
+                    erro = NULL,
+                    updated_at = ?
+                WHERE id = ?
+            ");
+
+            $actualizar->execute([
+                $json,
+                $hash,
+                $agora,
+                (int)$filaExistente['id']
+            ]);
+
+            return true;
+        }
+
+        // Novo cliente: criar operação com UUID próprio.
+        $uuidOperacao = \mamboGerarUuidV4();
+
+        $stmt = $this->pdo->prepare("
+            INSERT INTO sync_queue (
+                table_name,
+                record_id,
+                uuid,
+                operation,
+                payload,
+                payload_hash,
+                prioridade,
+                status,
+                tentativas,
+                max_tentativas,
+                erro,
+                sincronizado_em,
+                created_at,
+                updated_at
+            ) VALUES (
+                'clientes',
+                :record_id,
+                :uuid,
+                'INSERT',
+                :payload,
+                :payload_hash,
+                5,
+                'pendente',
+                0,
+                10,
+                NULL,
+                NULL,
+                :created_at,
+                :updated_at
+            )
+        ");
+
+        $stmt->execute([
+            ':record_id'    => $id,
+            ':uuid'         => $uuidOperacao,
+            ':payload'      => $json,
+            ':payload_hash' => $hash,
+            ':created_at'   => $agora,
+            ':updated_at'   => $agora
+        ]);
+
+        return true;
+    }
+    /**
+     * Formato compatível com o ecrã de vendas.
+     */
+    public function buscar(string $termo = ''): array
+    {
+        try {
+            $termo = trim($termo);
+
+            $sql = "
+                SELECT
+                    id,
+                    uuid,
+                    nome,
+                    NULL AS apelido,
+                    contacto AS telefone,
+                    contacto,
+                    email,
+                    endereco AS morada,
+                    nif AS nuit
+                FROM clientes
+                WHERE deleted_at IS NULL
+            ";
+
+            if ($termo !== '') {
+                $sql .= "
+                    AND (
+                        nome LIKE :termo
+                        OR contacto LIKE :termo
+                        OR nif LIKE :termo
+                        OR email LIKE :termo
+                    )
+                ";
+            }
+
+            $sql .= " ORDER BY nome ASC LIMIT 50";
+
+            $stmt = $this->pdo->prepare($sql);
+
+            if ($termo !== '') {
+                $stmt->execute([
+                    ':termo' => "%{$termo}%"
+                ]);
+            } else {
+                $stmt->execute();
+            }
+
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        } catch (Throwable $e) {
+            error_log('[CLIENTE_BUSCAR] ' . $e->getMessage());
+            return [];
+        }
+    }
+
     public function buscarPorId(int $id): ?array
     {
         $stmt = $this->pdo->prepare("
             SELECT *
             FROM clientes
             WHERE id = ?
+              AND deleted_at IS NULL
             LIMIT 1
         ");
 
@@ -92,100 +286,94 @@ class ClienteService
         return $cliente ?: null;
     }
 
-    /* =========================
-       CADASTRAR CLIENTE
-    ========================= */
     public function cadastrar(array $dados): array
     {
         try {
+            return $this->executarTransacao(function () use ($dados) {
 
-            $nome = trim($dados['nome'] ?? '');
+                $nome = $this->valor($dados, ['nome']);
 
-            if (empty($nome)) {
+                if ($nome === '') {
+                    throw new \RuntimeException('Nome obrigatório.');
+                }
 
-                return [
-                    'success' => false,
-                    'message' => 'Nome obrigatório'
-                ];
-            }
+                $telefone = $this->valor(
+                    $dados,
+                    ['contacto', 'telefone']
+                );
 
-            $telefone = trim($dados['telefone'] ?? '');
+                $email = $this->valor($dados, ['email']);
+                $endereco = $this->valor($dados, ['endereco', 'morada']);
+                $nif = $this->valor($dados, ['nif', 'nuit']);
 
-            /* =========================
-               VERIFICAR DUPLICADO
-            ========================= */
+                if ($telefone !== '') {
+                    $check = $this->pdo->prepare("
+                        SELECT id
+                        FROM clientes
+                        WHERE contacto = ?
+                          AND deleted_at IS NULL
+                        LIMIT 1
+                    ");
 
-            if (!empty($telefone)) {
+                    $check->execute([$telefone]);
 
-                $check = $this->pdo->prepare("
-                    SELECT id
-                    FROM clientes
-                    WHERE telefone = ?
-                    LIMIT 1
+                    if ($check->fetch()) {
+                        throw new \RuntimeException(
+                            'Telefone já cadastrado.'
+                        );
+                    }
+                }
+
+                $uuid = \mamboGerarUuidV4();
+                $agora = $this->agora();
+
+                $stmt = $this->pdo->prepare("
+                    INSERT INTO clientes (
+                        uuid,
+                        nome,
+                        contacto,
+                        email,
+                        nif,
+                        endereco,
+                        created_at,
+                        updated_at,
+                        sync_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
                 ");
 
-                $check->execute([$telefone]);
+                $stmt->execute([
+                    $uuid,
+                    $nome,
+                    $telefone !== '' ? $telefone : null,
+                    $email !== '' ? $email : null,
+                    $nif !== '' ? $nif : null,
+                    $endereco !== '' ? $endereco : null,
+                    $agora,
+                    $agora
+                ]);
 
-                if ($check->fetch()) {
+                $id = (int)$this->pdo->lastInsertId();
+                $cliente = $this->buscarPorId($id);
 
-                    return [
-                        'success' => false,
-                        'message' => 'Telefone já cadastrado'
-                    ];
+                if (!$cliente) {
+                    throw new \RuntimeException(
+                        'Não foi possível recuperar o cliente criado.'
+                    );
                 }
-            }
 
-            /* =========================
-               INSERIR
-            ========================= */
+                $enfileirado = $this->enfileirarCliente($cliente);
 
-            $stmt = $this->pdo->prepare("
-                INSERT INTO clientes (
-                    nome,
-                    apelido,
-                    telefone,
-                    telefone_alt,
-                    email,
-                    morada,
-                    nuit,
-                    criado_em,
-                    sync_status
-                )
-                VALUES (
-                    :nome,
-                    :apelido,
-                    :telefone,
-                    :telefone_alt,
-                    :email,
-                    :morada,
-                    :nuit,
-                    datetime('now'),
-                    'pendente'
-                )
-            ");
+                return [
+                    'success' => true,
+                    'message' => $enfileirado
+                        ? 'Cliente cadastrado e preparado para sincronização.'
+                        : 'Cliente cadastrado localmente. Aguarda telefone para sincronização.',
+                    'cliente' => $cliente,
+                    'sincronizacao_preparada' => $enfileirado
+                ];
+            });
 
-            $stmt->execute([
-                ':nome' => $nome,
-                ':apelido' => trim($dados['apelido'] ?? ''),
-                ':telefone' => $telefone,
-                ':telefone_alt' => trim($dados['telefone_alt'] ?? ''),
-                ':email' => trim($dados['email'] ?? ''),
-                ':morada' => trim($dados['morada'] ?? ''),
-                ':nuit' => trim($dados['nuit'] ?? '')
-            ]);
-
-            $clienteId = (int)$this->pdo->lastInsertId();
-
-            $cliente = $this->buscarPorId($clienteId);
-
-            return [
-                'success' => true,
-                'message' => 'Cliente cadastrado',
-                'cliente' => $cliente
-            ];
-
-        } catch (Exception $e) {
-
+        } catch (Throwable $e) {
             return [
                 'success' => false,
                 'message' => $e->getMessage()
@@ -193,123 +381,187 @@ class ClienteService
         }
     }
 
-    /* =========================
-       ATUALIZAR CLIENTE
-    ========================= */
     public function atualizar(int $id, array $dados): array
     {
         try {
+            return $this->executarTransacao(function () use ($id, $dados) {
 
-            $cliente = $this->buscarPorId($id);
+                $cliente = $this->buscarPorId($id);
 
-            if (!$cliente) {
+                if (!$cliente) {
+                    throw new \RuntimeException('Cliente não encontrado.');
+                }
+
+                $nome = $this->valor(
+                    $dados,
+                    ['nome'],
+                    (string)$cliente['nome']
+                );
+
+                if ($nome === '') {
+                    throw new \RuntimeException('Nome obrigatório.');
+                }
+
+                $telefone = $this->valor(
+                    $dados,
+                    ['contacto', 'telefone'],
+                    (string)($cliente['contacto'] ?? '')
+                );
+
+                $email = $this->valor(
+                    $dados,
+                    ['email'],
+                    (string)($cliente['email'] ?? '')
+                );
+
+                $endereco = $this->valor(
+                    $dados,
+                    ['endereco', 'morada'],
+                    (string)($cliente['endereco'] ?? '')
+                );
+
+                $nif = $this->valor(
+                    $dados,
+                    ['nif', 'nuit'],
+                    (string)($cliente['nif'] ?? '')
+                );
+
+                if ($telefone !== '') {
+                    $check = $this->pdo->prepare("
+                        SELECT id
+                        FROM clientes
+                        WHERE contacto = ?
+                          AND id <> ?
+                          AND deleted_at IS NULL
+                        LIMIT 1
+                    ");
+
+                    $check->execute([$telefone, $id]);
+
+                    if ($check->fetch()) {
+                        throw new \RuntimeException(
+                            'Telefone já utilizado por outro cliente.'
+                        );
+                    }
+                }
+
+                $agora = $this->agora();
+
+                $stmt = $this->pdo->prepare("
+                    UPDATE clientes
+                    SET nome = ?,
+                        contacto = ?,
+                        email = ?,
+                        nif = ?,
+                        endereco = ?,
+                        updated_at = ?,
+                        sync_status = 0
+                    WHERE id = ?
+                ");
+
+                $stmt->execute([
+                    $nome,
+                    $telefone !== '' ? $telefone : null,
+                    $email !== '' ? $email : null,
+                    $nif !== '' ? $nif : null,
+                    $endereco !== '' ? $endereco : null,
+                    $agora,
+                    $id
+                ]);
+
+                $clienteAtualizado = $this->buscarPorId($id);
+                $enfileirado = false;
+
+                if ($clienteAtualizado) {
+                    $enfileirado = $this->enfileirarCliente($clienteAtualizado);
+                }
 
                 return [
-                    'success' => false,
-                    'message' => 'Cliente não encontrado'
+                    'success' => true,
+                    'message' => $enfileirado
+                        ? 'Cliente atualizado localmente e operação pendente actualizada para sincronização.'
+                        : 'Cliente atualizado localmente. A atualização remota será implementada na etapa UPDATE.',
+                    'sincronizacao_preparada' => $enfileirado,
+                    'cliente' => $clienteAtualizado
                 ];
-            }
+            });
 
-            $stmt = $this->pdo->prepare("
-                UPDATE clientes SET
-                    nome = :nome,
-                    apelido = :apelido,
-                    telefone = :telefone,
-                    telefone_alt = :telefone_alt,
-                    email = :email,
-                    morada = :morada,
-                    nuit = :nuit,
-                    atualizado_em = datetime('now'),
-                    sync_status = 'pendente'
-                WHERE id = :id
-            ");
-
-            $stmt->execute([
-                ':id' => $id,
-                ':nome' => trim($dados['nome'] ?? ''),
-                ':apelido' => trim($dados['apelido'] ?? ''),
-                ':telefone' => trim($dados['telefone'] ?? ''),
-                ':telefone_alt' => trim($dados['telefone_alt'] ?? ''),
-                ':email' => trim($dados['email'] ?? ''),
-                ':morada' => trim($dados['morada'] ?? ''),
-                ':nuit' => trim($dados['nuit'] ?? '')
-            ]);
-
-            return [
-                'success' => true,
-                'message' => 'Cliente atualizado',
-                'cliente' => $this->buscarPorId($id)
-            ];
-
-        } catch (Exception $e) {
-
+        } catch (Throwable $e) {
             return [
                 'success' => false,
                 'message' => $e->getMessage()
             ];
         }
     }
-
-    /* =========================
-       REMOVER CLIENTE
-    ========================= */
     public function remover(int $id): array
     {
         try {
+            return $this->executarTransacao(function () use ($id) {
 
-            $cliente = $this->buscarPorId($id);
+                $cliente = $this->buscarPorId($id);
 
-            if (!$cliente) {
+                if (!$cliente) {
+                    throw new \RuntimeException('Cliente não encontrado.');
+                }
+
+                $agora = $this->agora();
+
+                $stmt = $this->pdo->prepare("
+                    UPDATE clientes
+                    SET deleted_at = ?,
+                        updated_at = ?,
+                        sync_status = 0
+                    WHERE id = ?
+                ");
+
+                $stmt->execute([$agora, $agora, $id]);
+
+                // Cancelar apenas uma criação que ainda não chegou ao servidor.
+                $cancelar = $this->pdo->prepare("
+                    DELETE FROM sync_queue
+                    WHERE table_name = 'clientes'
+                      AND record_id = ?
+                      AND operation = 'INSERT'
+                      AND status = 'pendente'
+                ");
+
+                $cancelar->execute([$id]);
+                $criacaoCancelada = $cancelar->rowCount() > 0;
+
+                if ((int)($_SESSION['cliente_id'] ?? 0) === $id) {
+                    $this->limparCliente();
+                }
 
                 return [
-                    'success' => false,
-                    'message' => 'Cliente não encontrado'
+                    'success' => true,
+                    'message' => $criacaoCancelada
+                        ? 'Cliente removido localmente. A criação pendente foi cancelada.'
+                        : 'Cliente removido localmente. A remoção no servidor será implementada na etapa DELETE.',
+                    'sincronizacao_preparada' => false,
+                    'criacao_pendente_cancelada' => $criacaoCancelada
                 ];
-            }
+            });
 
-            $stmt = $this->pdo->prepare("
-                DELETE FROM clientes
-                WHERE id = ?
-            ");
-
-            $stmt->execute([$id]);
-
-            return [
-                'success' => true,
-                'message' => 'Cliente removido'
-            ];
-
-        } catch (Exception $e) {
-
+        } catch (Throwable $e) {
             return [
                 'success' => false,
                 'message' => $e->getMessage()
             ];
         }
     }
-
-    /* =========================
-       DEFINIR CLIENTE SESSÃO
-    ========================= */
     public function selecionarCliente(int $clienteId): array
     {
         $cliente = $this->buscarPorId($clienteId);
 
         if (!$cliente) {
-
             return [
                 'success' => false,
-                'message' => 'Cliente inválido'
+                'message' => 'Cliente inválido.'
             ];
         }
 
         $_SESSION['cliente_id'] = $cliente['id'];
-
-        $_SESSION['cliente_nome'] =
-            trim(
-                ($cliente['nome'] ?? '') . ' ' .
-                ($cliente['apelido'] ?? '')
-            );
+        $_SESSION['cliente_nome'] = $cliente['nome'];
 
         return [
             'success' => true,
@@ -317,13 +569,9 @@ class ClienteService
         ];
     }
 
-    /* =========================
-       CLIENTE ATUAL
-    ========================= */
     public function clienteAtual(): array
     {
         if (empty($_SESSION['cliente_id'])) {
-
             return [
                 'id' => null,
                 'nome' => 'Cliente Geral'
@@ -335,7 +583,6 @@ class ClienteService
         );
 
         if (!$cliente) {
-
             return [
                 'id' => null,
                 'nome' => 'Cliente Geral'
@@ -344,50 +591,39 @@ class ClienteService
 
         return [
             'id' => $cliente['id'],
-            'nome' =>
-                trim(
-                    ($cliente['nome'] ?? '') . ' ' .
-                    ($cliente['apelido'] ?? '')
-                ),
-            'telefone' => $cliente['telefone'] ?? '',
+            'nome' => $cliente['nome'],
+            'telefone' => $cliente['contacto'] ?? '',
             'email' => $cliente['email'] ?? '',
-            'morada' => $cliente['morada'] ?? '',
-            'nuit' => $cliente['nuit'] ?? ''
+            'morada' => $cliente['endereco'] ?? '',
+            'nuit' => $cliente['nif'] ?? ''
         ];
     }
 
-    /* =========================
-       LIMPAR CLIENTE
-    ========================= */
     public function limparCliente(): void
     {
         unset($_SESSION['cliente_id']);
         unset($_SESSION['cliente_nome']);
     }
 
-    /* =========================
-       CLIENTES PENDENTES SYNC
-    ========================= */
     public function pendentesSync(): array
     {
         $stmt = $this->pdo->query("
             SELECT *
             FROM clientes
-            WHERE sync_status = 'pendente'
+            WHERE sync_status = 0
+              AND contacto IS NOT NULL
+              AND TRIM(contacto) <> ''
             ORDER BY id ASC
         ");
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /* =========================
-       MARCAR SINCRONIZADO
-    ========================= */
     public function marcarSincronizado(int $id): bool
     {
         $stmt = $this->pdo->prepare("
             UPDATE clientes
-            SET sync_status = 'sincronizado'
+            SET sync_status = 1
             WHERE id = ?
         ");
 
