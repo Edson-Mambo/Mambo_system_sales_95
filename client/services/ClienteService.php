@@ -6,7 +6,6 @@ use PDO;
 use Throwable;
 
 require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/../helpers/uuid.php';
 
 class ClienteService
 {
@@ -67,16 +66,16 @@ class ClienteService
     }
 
     /**
-     * Prepara uma operação INSERT na fila.
+     * Prepara uma operaÃ§Ã£o INSERT na fila.
      *
-     * O UUID da fila identifica a operação.
+     * O UUID da fila identifica a operaÃ§Ã£o.
      * O UUID dentro do payload identifica o cliente.
      */
     private function enfileirarCliente(array $cliente): bool
     {
         $id = (int)$cliente['id'];
 
-        // Nunca recriar um cliente que já foi confirmado no servidor.
+        // Nunca recriar um cliente que jÃ¡ foi confirmado no servidor.
         $historico = $this->pdo->prepare("
             SELECT 1
             FROM sync_queue
@@ -130,8 +129,8 @@ class ClienteService
         $hash = hash('sha256', $json);
         $agora = $this->agora();
 
-        // Se já existe INSERT pendente, actualizar o seu conteúdo.
-        // O UUID da operação original é preservado.
+        // Se jÃ¡ existe INSERT pendente, actualizar o seu conteÃºdo.
+        // O UUID da operaÃ§Ã£o original Ã© preservado.
         $pendente = $this->pdo->prepare("
             SELECT id
             FROM sync_queue
@@ -167,7 +166,7 @@ class ClienteService
             return true;
         }
 
-        // Novo cliente: criar operação com UUID próprio.
+        // Novo cliente: criar operaÃ§Ã£o com UUID prÃ³prio.
         $uuidOperacao = \mamboGerarUuidV4();
 
         $stmt = $this->pdo->prepare("
@@ -216,7 +215,7 @@ class ClienteService
         return true;
     }
     /**
-     * Formato compatível com o ecrã de vendas.
+     * Formato compatÃ­vel com o ecrÃ£ de vendas.
      */
     public function buscar(string $termo = ''): array
     {
@@ -294,7 +293,7 @@ class ClienteService
                 $nome = $this->valor($dados, ['nome']);
 
                 if ($nome === '') {
-                    throw new \RuntimeException('Nome obrigatório.');
+                    throw new \RuntimeException('Nome obrigatÃ³rio.');
                 }
 
                 $telefone = $this->valor(
@@ -319,7 +318,7 @@ class ClienteService
 
                     if ($check->fetch()) {
                         throw new \RuntimeException(
-                            'Telefone já cadastrado.'
+                            'Telefone jÃ¡ cadastrado.'
                         );
                     }
                 }
@@ -357,7 +356,7 @@ class ClienteService
 
                 if (!$cliente) {
                     throw new \RuntimeException(
-                        'Não foi possível recuperar o cliente criado.'
+                        'NÃ£o foi possÃ­vel recuperar o cliente criado.'
                     );
                 }
 
@@ -366,8 +365,8 @@ class ClienteService
                 return [
                     'success' => true,
                     'message' => $enfileirado
-                        ? 'Cliente cadastrado e preparado para sincronização.'
-                        : 'Cliente cadastrado localmente. Aguarda telefone para sincronização.',
+                        ? 'Cliente cadastrado e preparado para sincronizaÃ§Ã£o.'
+                        : 'Cliente cadastrado localmente. Aguarda telefone para sincronizaÃ§Ã£o.',
                     'cliente' => $cliente,
                     'sincronizacao_preparada' => $enfileirado
                 ];
@@ -389,7 +388,7 @@ class ClienteService
                 $cliente = $this->buscarPorId($id);
 
                 if (!$cliente) {
-                    throw new \RuntimeException('Cliente não encontrado.');
+                    throw new \RuntimeException('Cliente nÃ£o encontrado.');
                 }
 
                 $nome = $this->valor(
@@ -399,7 +398,7 @@ class ClienteService
                 );
 
                 if ($nome === '') {
-                    throw new \RuntimeException('Nome obrigatório.');
+                    throw new \RuntimeException('Nome obrigatÃ³rio.');
                 }
 
                 $telefone = $this->valor(
@@ -440,7 +439,7 @@ class ClienteService
 
                     if ($check->fetch()) {
                         throw new \RuntimeException(
-                            'Telefone já utilizado por outro cliente.'
+                            'Telefone jÃ¡ utilizado por outro cliente.'
                         );
                     }
                 }
@@ -479,8 +478,8 @@ class ClienteService
                 return [
                     'success' => true,
                     'message' => $enfileirado
-                        ? 'Cliente atualizado localmente e operação pendente actualizada para sincronização.'
-                        : 'Cliente atualizado localmente. A atualização remota será implementada na etapa UPDATE.',
+                        ? 'Cliente atualizado localmente e operaÃ§Ã£o pendente actualizada para sincronizaÃ§Ã£o.'
+                        : 'Cliente atualizado localmente. A atualizaÃ§Ã£o remota serÃ¡ implementada na etapa UPDATE.',
                     'sincronizacao_preparada' => $enfileirado,
                     'cliente' => $clienteAtualizado
                 ];
@@ -501,7 +500,7 @@ class ClienteService
                 $cliente = $this->buscarPorId($id);
 
                 if (!$cliente) {
-                    throw new \RuntimeException('Cliente não encontrado.');
+                    throw new \RuntimeException('Cliente nÃ£o encontrado.');
                 }
 
                 $agora = $this->agora();
@@ -516,7 +515,7 @@ class ClienteService
 
                 $stmt->execute([$agora, $agora, $id]);
 
-                // Cancelar apenas uma criação que ainda não chegou ao servidor.
+                // Cancelar apenas uma criaÃ§Ã£o que ainda nÃ£o chegou ao servidor.
                 $cancelar = $this->pdo->prepare("
                     DELETE FROM sync_queue
                     WHERE table_name = 'clientes'
@@ -535,8 +534,8 @@ class ClienteService
                 return [
                     'success' => true,
                     'message' => $criacaoCancelada
-                        ? 'Cliente removido localmente. A criação pendente foi cancelada.'
-                        : 'Cliente removido localmente. A remoção no servidor será implementada na etapa DELETE.',
+                        ? 'Cliente removido localmente. A criaÃ§Ã£o pendente foi cancelada.'
+                        : 'Cliente removido localmente. A remoÃ§Ã£o no servidor serÃ¡ implementada na etapa DELETE.',
                     'sincronizacao_preparada' => false,
                     'criacao_pendente_cancelada' => $criacaoCancelada
                 ];
@@ -549,6 +548,115 @@ class ClienteService
             ];
         }
     }
+    
+    /**
+     * Importa ou actualiza um cliente do Back Office.
+     * A correspondência é feita exclusivamente pelo UUID.
+     */
+    public function importarDoBackOffice(array $remoto): array
+    {
+        $uuid = trim((string)($remoto['uuid'] ?? ''));
+
+        if ($uuid === '') {
+            throw new RuntimeException(
+                'O cliente remoto não possui UUID. Não é seguro importar pelo ID numérico.'
+            );
+        }
+
+        $nome = trim((string)($remoto['nome'] ?? ''));
+
+        if ($nome === '') {
+            throw new RuntimeException('O cliente remoto não possui nome.');
+        }
+
+        $agora = (new \DateTimeImmutable(
+            'now',
+            new \DateTimeZone('Africa/Maputo')
+        ))->format('Y-m-d H:i:s');
+
+        $dados = [
+            $nome,
+            trim((string)($remoto['telefone'] ?? '')),
+            $remoto['email'] ?? null,
+            $remoto['nuit'] ?? null,
+            $remoto['morada'] ?? null,
+            $agora,
+            $uuid
+        ];
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $stmt = $this->pdo->prepare("
+                SELECT id
+                FROM clientes
+                WHERE uuid = ?
+                LIMIT 1
+            ");
+            $stmt->execute([$uuid]);
+            $localId = $stmt->fetchColumn();
+
+            if ($localId !== false) {
+                $stmt = $this->pdo->prepare("
+                    UPDATE clientes
+                    SET nome = ?,
+                        contacto = ?,
+                        email = ?,
+                        nif = ?,
+                        endereco = ?,
+                        updated_at = ?,
+                        deleted_at = NULL,
+                        sync_status = 1
+                    WHERE uuid = ?
+                ");
+                $stmt->execute($dados);
+                $localId = (int)$localId;
+            } else {
+                $stmt = $this->pdo->prepare("
+                    INSERT INTO clientes (
+                        uuid,
+                        nome,
+                        contacto,
+                        email,
+                        nif,
+                        endereco,
+                        created_at,
+                        updated_at,
+                        sync_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                ");
+
+                $stmt->execute([
+                    $uuid,
+                    $nome,
+                    trim((string)($remoto['telefone'] ?? '')),
+                    $remoto['email'] ?? null,
+                    $remoto['nuit'] ?? null,
+                    $remoto['morada'] ?? null,
+                    $agora,
+                    $agora
+                ]);
+
+                $localId = (int)$this->pdo->lastInsertId();
+            }
+
+            $this->pdo->commit();
+
+            return [
+                'success' => true,
+                'cliente_id' => $localId,
+                'uuid' => $uuid
+            ];
+
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
     public function selecionarCliente(int $clienteId): array
     {
         $cliente = $this->buscarPorId($clienteId);
@@ -556,7 +664,7 @@ class ClienteService
         if (!$cliente) {
             return [
                 'success' => false,
-                'message' => 'Cliente inválido.'
+                'message' => 'Cliente invÃ¡lido.'
             ];
         }
 
@@ -583,7 +691,7 @@ class ClienteService
         );
 
         if (!$cliente) {
-            // Limpar referência antiga ou cliente já removido.
+            // Limpar referÃªncia antiga ou cliente jÃ¡ removido.
             $this->limparCliente();
 
             return [

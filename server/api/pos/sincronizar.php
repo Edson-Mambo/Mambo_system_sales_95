@@ -225,9 +225,27 @@ function processarVenda(PDO $pdo, array $p): int
         throw new RuntimeException('Estado de venda invÃ¡lido.');
     }
 
+        // Garantir a existência da coluna do código da venda no Back Office.
+    $colunaCodigo = $pdo->query(
+        "SHOW COLUMNS FROM vendas LIKE 'codigo_venda'"
+    )->fetch(PDO::FETCH_ASSOC);
+
+    if (!$colunaCodigo) {
+        $pdo->exec(
+            "ALTER TABLE vendas ADD COLUMN codigo_venda VARCHAR(50) NULL AFTER uuid"
+        );
+    }
+
+    $codigoVenda = trim((string)($p['codigo_venda'] ?? ''));
+
+    if ($codigoVenda === '') {
+        $codigoVenda = null;
+    }
+
     $stmt = $pdo->prepare("
         INSERT INTO vendas (
             uuid,
+            codigo_venda,
             usuario_id,
             cliente_id,
             subtotal,
@@ -239,6 +257,7 @@ function processarVenda(PDO $pdo, array $p): int
             status
         ) VALUES (
             :uuid,
+            :codigo_venda,
             :usuario,
             :cliente,
             :subtotal,
@@ -253,6 +272,7 @@ function processarVenda(PDO $pdo, array $p): int
 
     $stmt->execute([
         ':uuid' => $uuid,
+        ':codigo_venda' => $codigoVenda,
         ':usuario' => $usuarioId,
         ':cliente' => $clienteId,
         ':subtotal' => (float)($p['subtotal'] ?? 0),

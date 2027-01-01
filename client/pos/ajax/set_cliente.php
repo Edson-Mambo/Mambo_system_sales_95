@@ -1,11 +1,11 @@
-<?php
-
+﻿<?php
 header('Content-Type: application/json; charset=utf-8');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../services/ClienteService.php';
 
 function responderSetCliente(array $dados, int $codigo = 200): void
@@ -27,9 +27,9 @@ try {
 
     $valor = $data['cliente_id'] ?? null;
 
-    // ID vazio ou zero significa Cliente Geral.
+    $service = new \Services\ClienteService();
+
     if ($valor === null || $valor === '' || (int)$valor === 0) {
-        $service = new \Services\ClienteService();
         $service->limparCliente();
 
         responderSetCliente([
@@ -40,39 +40,81 @@ try {
     }
 
     if (!is_numeric($valor) || (int)$valor <= 0) {
-        unset($_SESSION['cliente_id'], $_SESSION['cliente_nome']);
-
         responderSetCliente([
             'success' => false,
-            'message' => 'Cliente inválido.'
+            'message' => 'Identificador de cliente inválido.'
         ], 422);
     }
 
-    $service = new \Services\ClienteService();
-    $resultado = $service->selecionarCliente((int)$valor);
+    /*
+     * O ID recebido pertence ao Back Office.
+     * Nunca o utilizar directamente como ID da base SQLite.
+     */
+    $pdoRemoto = Database::conectarRemoto();
 
-    if (empty($resultado['success'])) {
-        $service->limparCliente();
+    $stmt = $pdoRemoto->prepare("
+        SELECT
+            id,
+            uuid,
+            nome,
+            telefone,
+            email,
+            morada,
+            nuit
+        FROM clientes
+        WHERE id = ?
+          AND deleted_at IS NULL
+        LIMIT 1
+    ");
 
+    $stmt->execute([(int)$valor]);
+    $clienteRemoto = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$clienteRemoto) {
         responderSetCliente([
             'success' => false,
-            'message' => $resultado['message'] ?? 'Cliente não encontrado.'
+            'message' => 'Cliente não encontrado no Back Office.'
+        ], 404);
+    }
+
+    if (empty($clienteRemoto['uuid'])) {
+        responderSetCliente([
+            'success' => false,
+            'message' => 'Este cliente ainda não possui UUID no Back Office. É necessário regularizar o registo.'
         ], 422);
+    }
+
+    $importacao = $service->importarDoBackOffice($clienteRemoto);
+
+    if (empty($importacao['success'])) {
+        throw new RuntimeException('Não foi possível importar o cliente.');
+    }
+
+    // Seleccionar usando o ID gerado na base SQLite.
+    $resultado = $service->selecionarCliente(
+        (int)$importacao['cliente_id']
+    );
+
+    if (empty($resultado['success'])) {
+        throw new RuntimeException(
+            $resultado['message'] ?? 'Não foi possível seleccionar o cliente local.'
+        );
     }
 
     responderSetCliente([
         'success' => true,
-        'cliente_id' => $resultado['cliente']['id'],
-        'cliente_nome' => $resultado['cliente']['nome']
+        'cliente_id' => (int)$resultado['cliente']['id'],
+        'cliente_nome' => $resultado['cliente']['nome'],
+        'uuid' => $clienteRemoto['uuid']
     ]);
 
 } catch (Throwable $e) {
     unset($_SESSION['cliente_id'], $_SESSION['cliente_nome']);
 
-    error_log('[CLIENTE] Erro ao definir cliente: ' . $e->getMessage());
+    error_log('[CLIENTE_SELECCAO] ' . $e->getMessage());
 
     responderSetCliente([
         'success' => false,
-        'message' => 'Não foi possível seleccionar o cliente.'
+        'message' => $e->getMessage()
     ], 500);
 }

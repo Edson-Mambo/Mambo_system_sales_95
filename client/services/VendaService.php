@@ -21,6 +21,8 @@ class VendaService
 
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->exec("PRAGMA foreign_keys = ON");
+
+        $this->prepararEstruturaCodigoVenda();
     }
 
     public function finalizar(array $dados, int $usuario_id): array
@@ -269,21 +271,74 @@ class VendaService
 
             $uuidVenda = $this->gerarUuid();
 
+            // Código sequencial por operador e dia, no fuso de Maputo.
+            $fusoMaputo = new DateTimeZone('Africa/Maputo');
+            $agoraVenda = new DateTimeImmutable('now', $fusoMaputo);
+            $dataVenda = $agoraVenda->format('Y-m-d');
+            $dataHoraVenda = $agoraVenda->format('Y-m-d H:i:s');
+
+            $stmtOperador = $this->pdo->prepare("
+                SELECT nome FROM usuarios WHERE id = ? LIMIT 1
+            ");
+            $stmtOperador->execute([$usuario_id]);
+            $nomeOperador = trim((string)$stmtOperador->fetchColumn());
+
+            if ($nomeOperador === '') {
+                throw new RuntimeException('Não foi possível identificar o operador da venda.');
+            }
+
+            $prefixo = function_exists('mb_substr')
+                ? mb_strtoupper(mb_substr($nomeOperador, 0, 3, 'UTF-8'), 'UTF-8')
+                : strtoupper(substr($nomeOperador, 0, 3));
+
+            $this->pdo->prepare("
+                INSERT OR IGNORE INTO sequencias_venda
+                    (usuario_id, data_venda, ultimo_numero)
+                VALUES (?, ?, 0)
+            ")->execute([$usuario_id, $dataVenda]);
+
+            $this->pdo->prepare("
+                UPDATE sequencias_venda
+                SET ultimo_numero = ultimo_numero + 1
+                WHERE usuario_id = ? AND data_venda = ?
+            ")->execute([$usuario_id, $dataVenda]);
+
+            $stmtSequencia = $this->pdo->prepare("
+                SELECT ultimo_numero
+                FROM sequencias_venda
+                WHERE usuario_id = ? AND data_venda = ?
+                LIMIT 1
+            ");
+            $stmtSequencia->execute([$usuario_id, $dataVenda]);
+            $numeroSequencia = (int)$stmtSequencia->fetchColumn();
+
+            if ($numeroSequencia <= 0) {
+                throw new RuntimeException('Não foi possível gerar a sequência da venda.');
+            }
+
+            $codigoVenda = sprintf(
+                '%s-VD-%03d/%s',
+                $prefixo,
+                $numeroSequencia,
+                $agoraVenda->format('d/m/Y')
+            );
+
             $stmtVenda = $this->pdo->prepare("
                 INSERT INTO vendas (
-                    uuid, usuario_id, cliente_id, sessao_id,
+                    codigo_venda, uuid, usuario_id, cliente_id, sessao_id,
                     subtotal, desconto, imposto, total,
                     metodo_pagamento, valor_recebido, troco,
                     numero_referencia, observacao, status,
                     sync_status, created_at, updated_at
                 )
                 VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    'concluida', 0, datetime('now'), datetime('now')
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    'concluida', 0, ?, ?
                 )
             ");
 
             $stmtVenda->execute([
+                $codigoVenda,
                 $uuidVenda,
                 $usuario_id,
                 $clienteId,
@@ -296,7 +351,9 @@ class VendaService
                 $valorPago,
                 $troco,
                 $numeroRef,
-                $observacao
+                $observacao,
+                $dataHoraVenda,
+                $dataHoraVenda
             ]);
 
             $vendaId = (int)$this->pdo->lastInsertId();
@@ -385,6 +442,7 @@ class VendaService
                 'INSERT',
                 [
                     'id' => $vendaId,
+                    'codigo_venda' => $codigoVenda,
                     'uuid' => $uuidVenda,
                     'usuario_id' => $usuario_id,
                     'cliente_id' => $clienteId,
@@ -423,7 +481,9 @@ class VendaService
             return [
                 'success' => true,
                 'venda_id' => $vendaId,
+                'codigo_venda' => $codigoVenda,
                 'uuid' => $uuidVenda,
+                'valor_recebido' => $valorPago,
                 'subtotal' => $subtotal,
                 'desconto' => $descontoGlobal,
                 'imposto' => $imposto,
@@ -447,6 +507,44 @@ class VendaService
                 'error' => $e->getMessage()
             ];
         }
+    }
+
+    private function prepararEstruturaCodigoVenda(): void
+    {
+        $colunas = $this->pdo->query("PRAGMA table_info(vendas)")
+            ->fetchAll(PDO::FETCH_ASSOC);
+
+        $existeCodigo = false;
+
+        foreach ($colunas as $coluna) {
+            if (($coluna['name'] ?? '') === 'codigo_venda') {
+                $existeCodigo = true;
+                break;
+            }
+        }
+
+        if (!$existeCodigo) {
+            $this->pdo->exec("
+                ALTER TABLE vendas ADD COLUMN codigo_venda TEXT
+            ");
+        }
+
+        $this->pdo->exec("
+            CREATE TABLE IF NOT EXISTS sequencias_venda (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario_id INTEGER NOT NULL,
+                data_venda TEXT NOT NULL,
+                ultimo_numero INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (usuario_id, data_venda)
+            )
+        ");
+
+        $this->pdo->exec("
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_vendas_codigo_venda
+            ON vendas(codigo_venda)
+            WHERE codigo_venda IS NOT NULL
+              AND codigo_venda <> ''
+        ");
     }
 
     private function gerarUuid(): string
