@@ -365,8 +365,7 @@ class VendaService
                     subtotal, sync_status, created_at, updated_at
                 )
                 VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, 0,
-                    datetime('now'), datetime('now')
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?
                 )
             ");
 
@@ -384,7 +383,9 @@ class VendaService
                     $item['quantidade'],
                     $item['preco'],
                     $item['desconto'],
-                    $item['subtotal']
+                    $item['subtotal'],
+                    $dataHoraVenda,
+                    $dataHoraVenda
                 ]);
 
                 $itemId = (int)$this->pdo->lastInsertId();
@@ -456,6 +457,7 @@ class VendaService
                     'troco' => $troco,
                     'numero_referencia' => $numeroRef,
                     'observacao' => $observacao,
+                    'created_at' => $dataHoraVenda,
                     'status' => 'concluida'
                 ]
             );

@@ -1482,12 +1482,16 @@ document.addEventListener("DOMContentLoaded", function () {
         body: JSON.stringify({ cliente_id: id })
       });
 
-      if (!data.success) return toast("Erro cliente", "error");
+      if (!data.success) {
+        toast(data.message || "Erro ao seleccionar cliente.", "error");
+        return false;
+      }
 
       document.getElementById("clienteSelecionadoTexto").textContent = nome;
       document.getElementById("clienteSelecionadoId").value = id;
 
       toast("Cliente selecionado", "success");
+      return true;
 
     } catch (err) {
       toast("Erro conexÃ£o", "error");
@@ -1497,6 +1501,71 @@ document.addEventListener("DOMContentLoaded", function () {
   /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
      HELPERS
   â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  // POS_CADASTRO_CLIENTE_LOCAL
+  const formCadastrarCliente = document.getElementById("formCadastrarCliente");
+  const btnSalvarCliente = document.getElementById("btnSalvarCliente");
+
+  formCadastrarCliente?.addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    if (!formCadastrarCliente.reportValidity()) {
+      return;
+    }
+
+    if (btnSalvarCliente) {
+      btnSalvarCliente.disabled = true;
+      btnSalvarCliente.textContent = "A guardar...";
+    }
+
+    try {
+      const resposta = await fetchJSON("ajax/cadastrar_cliente.php", {
+        method: "POST",
+        body: new FormData(formCadastrarCliente)
+      });
+
+      if (!resposta.success) {
+        toast(resposta.message || "Não foi possível cadastrar o cliente.", "error");
+        return;
+      }
+
+      const cliente = resposta.cliente || {};
+
+      if (!cliente.id || !cliente.nome) {
+        toast("O servidor não devolveu os dados do cliente criado.", "error");
+        return;
+      }
+
+      const selecionado = await definirCliente(cliente.id, cliente.nome);
+
+      if (!selecionado) {
+        toast("Cliente cadastrado, mas não foi possível seleccioná-lo.", "error");
+        return;
+      }
+
+      formCadastrarCliente.reset();
+
+      const modalEl = document.getElementById("modalCadastrarCliente");
+      if (modalEl && window.bootstrap?.Modal) {
+        bootstrap.Modal.getInstance(modalEl)?.hide();
+      }
+
+      if (resposta.sincronizacao_preparada) {
+        toast("Cliente cadastrado, seleccionado e preparado para sincronização.", "success");
+      } else {
+        toast("Cliente cadastrado localmente. Verifique o telefone para sincronização.", "success");
+      }
+
+    } catch (err) {
+      console.error("[POS_CADASTRO_CLIENTE]", err);
+      toast("Erro de comunicação ao cadastrar cliente.", "error");
+
+    } finally {
+      if (btnSalvarCliente) {
+        btnSalvarCliente.disabled = false;
+        btnSalvarCliente.textContent = "Salvar Cliente";
+      }
+    }
+  });
   function escHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")

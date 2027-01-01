@@ -52,22 +52,20 @@ class ReciboImpressaoService
             $codigoVenda = trim((string)($venda['codigo_venda'] ?? ''));
 
             if ($codigoVenda === '') {
-                $codigoVenda = '#' . (int)$venda['id'] . ' (venda histórica)';
+                $codigoVenda = '#' . (int)$venda['id'] . '(venda histórica sem código)';
             }
 
             $cliente = 'Cliente Geral';
 
             if (!empty($venda['cliente_id'])) {
                 $stmtCli = $pdoLocal->prepare("
-                    SELECT nome, apelido FROM clientes WHERE id = ? LIMIT 1
+                    SELECT nome FROM clientes WHERE id = ? LIMIT 1
                 ");
                 $stmtCli->execute([(int)$venda['cliente_id']]);
                 $cli = $stmtCli->fetch(PDO::FETCH_ASSOC);
 
                 if ($cli) {
-                    $cliente = trim(
-                        (string)$cli['nome'] . ' ' . (string)($cli['apelido'] ?? '')
-                    );
+                    $cliente = trim((string)$cli['nome']);
                 }
             }
 

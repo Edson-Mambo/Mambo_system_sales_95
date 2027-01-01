@@ -242,6 +242,25 @@ function processarVenda(PDO $pdo, array $p): int
         $codigoVenda = null;
     }
 
+    $dataHoraOrigem = trim((string)($p['created_at'] ?? ''));
+
+    if ($dataHoraOrigem === '') {
+        throw new RuntimeException(
+            'A venda sincronizada não contém a data/hora original.'
+        );
+    }
+
+    $fusoMaputo = new DateTimeZone('Africa/Maputo');
+    $dataHoraMaputo = new DateTimeImmutable($dataHoraOrigem, $fusoMaputo);
+    $dataHoraLocal = $dataHoraMaputo->format('Y-m-d H:i:s');
+    $dataHoraUtc = $dataHoraMaputo
+        ->setTimezone(new DateTimeZone('UTC'))
+        ->format('Y-m-d H:i:s');
+
+    // A coluna TIMESTAMP recebe UTC.
+    // A coluna DATETIME conserva a hora local de Maputo.
+    $pdo->exec("SET time_zone = '+00:00'");
+
     $stmt = $pdo->prepare("
         INSERT INTO vendas (
             uuid,
@@ -251,6 +270,8 @@ function processarVenda(PDO $pdo, array $p): int
             subtotal,
             desconto,
             metodo_pagamento,
+            data_venda,
+            data_hora,
             total,
             valor_pago,
             troco,
@@ -263,6 +284,8 @@ function processarVenda(PDO $pdo, array $p): int
             :subtotal,
             :desconto,
             :metodo,
+            :data_venda,
+            :data_hora,
             :total,
             :pago,
             :troco,
@@ -278,6 +301,8 @@ function processarVenda(PDO $pdo, array $p): int
         ':subtotal' => (float)($p['subtotal'] ?? 0),
         ':desconto' => (float)($p['desconto'] ?? 0),
         ':metodo' => $metodo,
+        ':data_venda' => $dataHoraUtc,
+        ':data_hora' => $dataHoraLocal,
         ':total' => (float)($p['total'] ?? 0),
         ':pago' => (float)($p['valor_recebido'] ?? 0),
         ':troco' => (float)($p['troco'] ?? 0),
@@ -325,6 +350,18 @@ function processarItem(PDO $pdo, array $p): int
         throw new RuntimeException('Produto sem cÃ³digo de barras vÃ¡lido.');
     }
 
+    $stmtData = $pdo->prepare(
+        "SELECT data_hora FROM vendas WHERE id = ? LIMIT 1"
+    );
+    $stmtData->execute([$vendaId]);
+    $dataHoraVenda = (string)$stmtData->fetchColumn();
+
+    if ($dataHoraVenda === '') {
+        throw new RuntimeException(
+            'Não foi possível obter a data original da venda.'
+        );
+    }
+
     $stmt = $pdo->prepare("
         INSERT INTO produtos_vendidos (
             uuid,
@@ -336,7 +373,7 @@ function processarItem(PDO $pdo, array $p): int
             nome_produto,
             subtotal,
             data_venda
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
 
     $stmt->execute([
@@ -347,7 +384,8 @@ function processarItem(PDO $pdo, array $p): int
         (float)($p['preco'] ?? 0),
         $dadosProduto['codigo_barra'],
         (string)($p['nome_produto'] ?? $dadosProduto['nome']),
-        (float)($p['subtotal'] ?? 0)
+        (float)($p['subtotal'] ?? 0),
+        $dataHoraVenda
     ]);
 
     return (int)$pdo->lastInsertId();
