@@ -1,0 +1,672 @@
+<?php
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../../services/DispositivoService.php';
+
+function resposta(int $http, array $dados): never
+{
+    http_response_code($http);
+    echo json_encode(
+        $dados,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+    exit;
+}
+
+function obterIdPorUuid(
+    PDO $pdo,
+    string $tabela,
+    string $uuid
+): ?int {
+    $permitidas = [
+        'usuarios',
+        'clientes',
+        'produtos',
+        'armazens',
+        'vendas'
+    ];
+
+    if (!in_array($tabela, $permitidas, true)) {
+        throw new RuntimeException('Tabela de referência inválida.');
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT id FROM {$tabela} WHERE uuid = ? LIMIT 1"
+    );
+    $stmt->execute([$uuid]);
+
+    $id = $stmt->fetchColumn();
+
+    return $id === false ? null : (int)$id;
+}
+
+function uuidValido(string $uuid): bool
+{
+    return (bool)preg_match(
+        '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i',
+        $uuid
+    );
+}
+
+function campoUuid(array $payload, string $campo): string
+{
+    $uuid = trim((string)($payload[$campo] ?? ''));
+
+    if (!uuidValido($uuid)) {
+        throw new RuntimeException("Referência UUID inválida: {$campo}");
+    }
+
+    return $uuid;
+}
+
+function processarVenda(PDO $pdo, array $p): int
+{
+    $uuid = campoUuid($p, 'uuid');
+
+    $usuarioId = null;
+    if (!empty($p['usuario_uuid'])) {
+        $usuarioId = obterIdPorUuid(
+            $pdo,
+            'usuarios',
+            campoUuid($p, 'usuario_uuid')
+        );
+
+        if ($usuarioId === null) {
+            throw new RuntimeException('Operador não encontrado no Back Office.');
+        }
+    }
+
+    $clienteId = null;
+    if (!empty($p['cliente_uuid'])) {
+        $clienteId = obterIdPorUuid(
+            $pdo,
+            'clientes',
+            campoUuid($p, 'cliente_uuid')
+        );
+
+        if ($clienteId === null) {
+            throw new RuntimeException('Cliente não encontrado no Back Office.');
+        }
+    }
+
+    $metodo = trim((string)($p['metodo_pagamento'] ?? 'dinheiro'));
+    $status = (string)($p['status'] ?? 'concluida');
+
+    if (!in_array($status, ['concluida', 'cancelada'], true)) {
+        throw new RuntimeException('Estado de venda inválido.');
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO vendas (
+            uuid,
+            usuario_id,
+            cliente_id,
+            subtotal,
+            desconto,
+            metodo_pagamento,
+            total,
+            valor_pago,
+            troco,
+            status
+        ) VALUES (
+            :uuid,
+            :usuario,
+            :cliente,
+            :subtotal,
+            :desconto,
+            :metodo,
+            :total,
+            :pago,
+            :troco,
+            :status
+        )
+    ");
+
+    $stmt->execute([
+        ':uuid' => $uuid,
+        ':usuario' => $usuarioId,
+        ':cliente' => $clienteId,
+        ':subtotal' => (float)($p['subtotal'] ?? 0),
+        ':desconto' => (float)($p['desconto'] ?? 0),
+        ':metodo' => $metodo,
+        ':total' => (float)($p['total'] ?? 0),
+        ':pago' => (float)($p['valor_recebido'] ?? 0),
+        ':troco' => (float)($p['troco'] ?? 0),
+        ':status' => $status
+    ]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+function processarItem(PDO $pdo, array $p): int
+{
+    $uuid = campoUuid($p, 'uuid');
+    $vendaUuid = campoUuid($p, 'venda_uuid');
+    $produtoUuid = campoUuid($p, 'produto_uuid');
+
+    $vendaId = obterIdPorUuid($pdo, 'vendas', $vendaUuid);
+    $produtoId = obterIdPorUuid($pdo, 'produtos', $produtoUuid);
+
+    if ($vendaId === null) {
+        throw new RuntimeException('Venda ainda não recebida no Back Office.');
+    }
+
+    if ($produtoId === null) {
+        throw new RuntimeException('Produto não encontrado no Back Office.');
+    }
+
+    $quantidade = (float)($p['quantidade'] ?? 0);
+
+    if ($quantidade <= 0 || floor($quantidade) !== $quantidade) {
+        throw new RuntimeException(
+            'A quantidade do artigo deve ser um número inteiro positivo.'
+        );
+    }
+
+    $produto = $pdo->prepare("
+        SELECT codigo_barra, nome
+        FROM produtos
+        WHERE id = ?
+        LIMIT 1
+    ");
+    $produto->execute([$produtoId]);
+    $dadosProduto = $produto->fetch(PDO::FETCH_ASSOC);
+
+    if (!$dadosProduto || trim((string)$dadosProduto['codigo_barra']) === '') {
+        throw new RuntimeException('Produto sem código de barras válido.');
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO produtos_vendidos (
+            uuid,
+            venda_id,
+            produto_id,
+            quantidade,
+            preco_unitario,
+            codigo_barra,
+            nome_produto,
+            subtotal,
+            data_venda
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $vendaId,
+        $produtoId,
+        (int)$quantidade,
+        (float)($p['preco'] ?? 0),
+        $dadosProduto['codigo_barra'],
+        (string)($p['nome_produto'] ?? $dadosProduto['nome']),
+        (float)($p['subtotal'] ?? 0)
+    ]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+function processarMovimento(
+    PDO $pdo,
+    array $p,
+    string $dispositivoUuid
+): int {
+    $uuid = campoUuid($p, 'uuid');
+
+    $armazemId = obterIdPorUuid(
+        $pdo,
+        'armazens',
+        campoUuid($p, 'armazem_uuid')
+    );
+
+    $produtoId = obterIdPorUuid(
+        $pdo,
+        'produtos',
+        campoUuid($p, 'produto_uuid')
+    );
+
+    if ($armazemId === null || $produtoId === null) {
+        throw new RuntimeException('Armazém ou produto não encontrado.');
+    }
+
+    $usuarioId = null;
+    if (!empty($p['usuario_uuid'])) {
+        $usuarioId = obterIdPorUuid(
+            $pdo,
+            'usuarios',
+            campoUuid($p, 'usuario_uuid')
+        );
+    }
+
+    $autorizadorId = null;
+    if (!empty($p['autorizador_uuid'])) {
+        $autorizadorId = obterIdPorUuid(
+            $pdo,
+            'usuarios',
+            campoUuid($p, 'autorizador_uuid')
+        );
+    }
+
+    $referenciaId = null;
+    if (!empty($p['referencia_uuid'])) {
+        $referenciaId = obterIdPorUuid(
+            $pdo,
+            'vendas',
+            campoUuid($p, 'referencia_uuid')
+        );
+
+        if ($referenciaId === null) {
+            throw new RuntimeException('Venda associada ao movimento ainda não recebida.');
+        }
+    }
+
+    $quantidade = (float)($p['quantidade'] ?? 0);
+    $saldoPosterior = (float)($p['saldo_posterior'] ?? 0);
+
+    $stmt = $pdo->prepare("
+        INSERT INTO movimentos_estoque (
+            uuid,
+            armazem_id,
+            produto_id,
+            tipo,
+            quantidade,
+            saldo_anterior,
+            saldo_posterior,
+            referencia_tipo,
+            referencia_id,
+            referencia_uuid,
+            observacao,
+            usuario_id,
+            autorizado_por,
+            dispositivo_uuid,
+            created_at
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $armazemId,
+        $produtoId,
+        (string)($p['tipo'] ?? 'ajuste'),
+        $quantidade,
+        (float)($p['saldo_anterior'] ?? 0),
+        $saldoPosterior,
+        $p['referencia_tipo'] ?? null,
+        $referenciaId,
+        $p['referencia_uuid'] ?? null,
+        $p['observacao'] ?? null,
+        $usuarioId,
+        $autorizadorId,
+        $dispositivoUuid,
+        $p['created_at'] ?? gmdate('Y-m-d H:i:s')
+    ]);
+
+    // Actualizar o saldo do armazém com o saldo posterior
+    // apenas depois de inserir o movimento.
+    $stock = $pdo->prepare("
+        SELECT id
+        FROM estoque_armazem
+        WHERE armazem_id = ? AND produto_id = ?
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $stock->execute([$armazemId, $produtoId]);
+    $stockId = $stock->fetchColumn();
+
+    if ($stockId !== false) {
+        $update = $pdo->prepare("
+            UPDATE estoque_armazem
+            SET quantidade = ?, updated_at = UTC_TIMESTAMP()
+            WHERE id = ?
+        ");
+        $update->execute([$saldoPosterior, $stockId]);
+    } else {
+        $novoUuid = sprintf(
+            '%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+            random_int(0, 65535), random_int(0, 65535),
+            random_int(0, 65535),
+            random_int(0, 4095) | 0x4000,
+            random_int(0, 16383) | 0x8000,
+            random_int(0, 65535), random_int(0, 65535),
+            random_int(0, 65535)
+        );
+
+        $insert = $pdo->prepare("
+            INSERT INTO estoque_armazem (
+                uuid, armazem_id, produto_id, quantidade,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+        ");
+        $insert->execute([
+            $novoUuid,
+            $armazemId,
+            $produtoId,
+            $saldoPosterior
+        ]);
+    }
+
+    // O movimento é a única fonte da alteração de stock nesta operação.
+    $updateProduto = $pdo->prepare("
+        UPDATE produtos
+        SET estoque = estoque + ?
+        WHERE id = ?
+    ");
+    $updateProduto->execute([$quantidade, $produtoId]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+function processarAutorizacao(
+    PDO $pdo,
+    array $p,
+    string $dispositivoUuid
+): int {
+    $uuid = campoUuid($p, 'uuid');
+
+    $armazemId = obterIdPorUuid(
+        $pdo,
+        'armazens',
+        campoUuid($p, 'armazem_uuid')
+    );
+
+    $produtoId = obterIdPorUuid(
+        $pdo,
+        'produtos',
+        campoUuid($p, 'produto_uuid')
+    );
+
+    $operadorId = obterIdPorUuid(
+        $pdo,
+        'usuarios',
+        campoUuid($p, 'operador_uuid')
+    );
+
+    $autorizadorId = obterIdPorUuid(
+        $pdo,
+        'usuarios',
+        campoUuid($p, 'autorizador_uuid')
+    );
+
+    if (
+        $armazemId === null ||
+        $produtoId === null ||
+        $operadorId === null ||
+        $autorizadorId === null
+    ) {
+        throw new RuntimeException('Referências da autorização não encontradas.');
+    }
+
+    if ($operadorId === $autorizadorId) {
+        throw new RuntimeException('O operador não pode autorizar a própria operação.');
+    }
+
+    if (($p['pin_validado'] ?? false) !== true && (int)($p['pin_validado'] ?? 0) !== 1) {
+        throw new RuntimeException('Autorização sem validação de PIN.');
+    }
+
+    $vendaId = null;
+    $vendaUuid = $p['venda_uuid'] ?? null;
+
+    if ($vendaUuid !== null && $vendaUuid !== '') {
+        $vendaId = obterIdPorUuid(
+            $pdo,
+            'vendas',
+            campoUuid($p, 'venda_uuid')
+        );
+    }
+
+    $stmt = $pdo->prepare("
+        INSERT INTO autorizacoes_stock_negativo (
+            uuid,
+            venda_id,
+            venda_uuid,
+            dispositivo_uuid,
+            armazem_id,
+            produto_id,
+            operador_id,
+            autorizador_id,
+            stock_disponivel,
+            quantidade_solicitada,
+            quantidade_em_falta,
+            motivo,
+            origem,
+            estado,
+            pin_validado,
+            created_at,
+            sincronizado_em
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline',
+            'autorizada', 1, ?, UTC_TIMESTAMP()
+        )
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $vendaId,
+        $vendaUuid,
+        $dispositivoUuid,
+        $armazemId,
+        $produtoId,
+        $operadorId,
+        $autorizadorId,
+        (float)($p['stock_disponivel'] ?? 0),
+        (float)($p['quantidade_solicitada'] ?? 0),
+        (float)($p['quantidade_em_falta'] ?? 0),
+        (string)($p['motivo'] ?? 'Autorização offline'),
+        $p['created_at'] ?? gmdate('Y-m-d H:i:s')
+    ]);
+
+    return (int)$pdo->lastInsertId();
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    resposta(405, [
+        'sucesso' => false,
+        'mensagem' => 'Método não permitido.'
+    ]);
+}
+
+$raw = file_get_contents('php://input');
+$pedido = json_decode($raw, true);
+
+if (!is_array($pedido)) {
+    resposta(400, [
+        'sucesso' => false,
+        'mensagem' => 'JSON inválido.'
+    ]);
+}
+
+$uuidDispositivo = trim((string)($pedido['uuid'] ?? ''));
+$chaveApi = trim((string)($pedido['chave_api'] ?? ''));
+
+if (!uuidValido($uuidDispositivo) || $chaveApi === '') {
+    resposta(400, [
+        'sucesso' => false,
+        'mensagem' => 'Credenciais do dispositivo inválidas.'
+    ]);
+}
+
+try {
+    $dispositivo = new DispositivoService();
+
+    if (!$dispositivo->autenticar($uuidDispositivo, $chaveApi)) {
+        resposta(401, [
+            'sucesso' => false,
+            'mensagem' => 'Dispositivo não autenticado ou revogado.'
+        ]);
+    }
+
+    $pdo = Database::conectar();
+    $operacoes = $pedido['operacoes'] ?? null;
+
+    if (!is_array($operacoes) || count($operacoes) > 100) {
+        resposta(400, [
+            'sucesso' => false,
+            'mensagem' => 'Lista de operações inválida ou demasiado grande.'
+        ]);
+    }
+
+    $resultados = [];
+
+    foreach ($operacoes as $op) {
+        $uuid = trim((string)($op['uuid'] ?? ''));
+        $tabela = (string)($op['table_name'] ?? '');
+        $operacao = strtoupper((string)($op['operation'] ?? ''));
+        $hash = strtolower((string)($op['payload_hash'] ?? ''));
+        $payloadJson = (string)($op['payload_json'] ?? '');
+
+        try {
+            if (!uuidValido($uuid)) {
+                throw new RuntimeException('UUID da operação inválido.');
+            }
+
+            if ($operacao !== 'INSERT') {
+                throw new RuntimeException('Operação ainda não suportada.');
+            }
+
+            if (!preg_match('/^[a-f0-9]{64}$/', $hash)) {
+                throw new RuntimeException('Hash da operação inválido.');
+            }
+
+            if (!hash_equals($hash, hash('sha256', $payloadJson))) {
+                throw new RuntimeException('Hash do conteúdo não corresponde.');
+            }
+
+            $payload = json_decode($payloadJson, true);
+
+            if (!is_array($payload)) {
+                throw new RuntimeException('Conteúdo da operação inválido.');
+            }
+
+            $pdo->beginTransaction();
+
+            $check = $pdo->prepare("
+                SELECT table_name, payload_hash, resultado_id
+                FROM pos_sync_recebidos
+                WHERE uuid = ?
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $check->execute([$uuid]);
+            $existente = $check->fetch(PDO::FETCH_ASSOC);
+
+            if ($existente) {
+                $pdo->commit();
+
+                if (
+                    !hash_equals(
+                        (string)$existente['payload_hash'],
+                        $hash
+                    ) ||
+                    $existente['table_name'] !== $tabela
+                ) {
+                    throw new RuntimeException(
+                        'UUID já utilizado com conteúdo diferente.'
+                    );
+                }
+
+                $resultados[] = [
+                    'uuid' => $uuid,
+                    'sucesso' => true,
+                    'duplicado' => true,
+                    'resultado_id' => $existente['resultado_id']
+                ];
+                continue;
+            }
+
+            $resultadoId = null;
+
+            switch ($tabela) {
+                case 'vendas':
+                    $resultadoId = processarVenda($pdo, $payload);
+                    break;
+
+                case 'venda_itens':
+                    $resultadoId = processarItem($pdo, $payload);
+                    break;
+
+                case 'movimentos_estoque':
+                    $resultadoId = processarMovimento(
+                        $pdo,
+                        $payload,
+                        $uuidDispositivo
+                    );
+                    break;
+
+                case 'autorizacoes_stock_negativo':
+                    $resultadoId = processarAutorizacao(
+                        $pdo,
+                        $payload,
+                        $uuidDispositivo
+                    );
+                    break;
+
+                default:
+                    throw new RuntimeException(
+                        'Tipo de registo não suportado: ' . $tabela
+                    );
+            }
+
+            $registo = $pdo->prepare("
+                INSERT INTO pos_sync_recebidos (
+                    uuid,
+                    table_name,
+                    operation,
+                    payload_hash,
+                    resultado_id,
+                    dispositivo_uuid,
+                    recebido_em
+                ) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+            ");
+
+            $registo->execute([
+                $uuid,
+                $tabela,
+                $operacao,
+                $hash,
+                $resultadoId,
+                $uuidDispositivo
+            ]);
+
+            $pdo->commit();
+
+            $resultados[] = [
+                'uuid' => $uuid,
+                'sucesso' => true,
+                'duplicado' => false,
+                'resultado_id' => $resultadoId
+            ];
+
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            error_log('[POS_SYNC] ' . $e->getMessage());
+
+            $resultados[] = [
+                'uuid' => $uuid,
+                'sucesso' => false,
+                'mensagem' => $e->getMessage()
+            ];
+        }
+    }
+
+    resposta(200, [
+        'sucesso' => true,
+        'mensagem' => 'Processamento da sincronização concluído.',
+        'dispositivo_uuid' => $uuidDispositivo,
+        'resultados' => $resultados
+    ]);
+
+} catch (Throwable $e) {
+    error_log('[POS_SYNC_FATAL] ' . $e->getMessage());
+
+    resposta(500, [
+        'sucesso' => false,
+        'mensagem' => 'Erro interno no processamento da sincronização.'
+    ]);
+}

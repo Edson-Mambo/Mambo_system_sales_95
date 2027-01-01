@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../helpers/uuid.php';
 
 class ClienteService {
 
@@ -51,12 +52,15 @@ class ClienteService {
      */
     public function criar($data) {
 
+        $uuid = mamboGerarUuidV4();
+
         $stmt = $this->pdo->prepare("
-            INSERT INTO clientes (nome, apelido, telefone, email, morada)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO clientes (uuid, nome, apelido, telefone, email, morada)
+            VALUES (?, ?, ?, ?, ?, ?)
         ");
 
         $stmt->execute([
+            $uuid,
             $data['nome'],
             $data['apelido'] ?? null,
             $data['telefone'],

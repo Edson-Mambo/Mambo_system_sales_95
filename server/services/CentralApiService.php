@@ -83,8 +83,25 @@ class CentralApiService
             }
 
             if ($codigoHttp < 200 || $codigoHttp >= 300) {
+                $dadosErro = json_decode($resposta, true);
+
+                $mensagemCentral = null;
+
+                if (
+                    is_array($dadosErro) &&
+                    isset($dadosErro['mensagem']) &&
+                    is_string($dadosErro['mensagem'])
+                ) {
+                    $mensagemCentral = trim($dadosErro['mensagem']);
+                }
+
+                if ($mensagemCentral === null || $mensagemCentral === '') {
+                    $mensagemCentral = 'A Central nao forneceu detalhes adicionais.';
+                }
+
                 throw new RuntimeException(
-                    'A Central respondeu com o código HTTP ' . $codigoHttp . '.'
+                    'A Central respondeu com HTTP ' .
+                    $codigoHttp . ': ' . $mensagemCentral
                 );
             }
 

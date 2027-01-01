@@ -246,6 +246,38 @@ class DispositivoService
     }
 
     /**
+     * Renova a chave API de um dispositivo activo.
+     * Guarda apenas o hash SHA-256.
+     */
+    public function renovarChaveApi(int $id, string $chaveApi): bool
+    {
+        if ($id <= 0) {
+            throw new InvalidArgumentException(
+                'ID de dispositivo inválido.'
+            );
+        }
+
+        if (!preg_match('/^[a-f0-9]{64}$/i', $chaveApi)) {
+            throw new InvalidArgumentException(
+                'Chave API inválida.'
+            );
+        }
+
+        $stmt = $this->pdo->prepare("
+            UPDATE dispositivos_pos
+            SET chave_api_hash = :hash
+            WHERE id = :id
+              AND estado = 'activo'
+        ");
+
+        $stmt->execute([
+            ':hash' => hash('sha256', $chaveApi),
+            ':id' => $id
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+    /**
      * Autentica apenas dispositivos activos.
      */
     public function autenticar(string $uuid, string $chaveApi): bool
