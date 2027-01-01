@@ -89,6 +89,36 @@ try {
     $cliente_id = $_SESSION['cliente_id'] ?? null;
     $sessao_id = $_SESSION['sessao_id'] ?? ($_SESSION['abertura_id'] ?? null);
 
+    // Validar o cliente seleccionado na base SQLite local.
+    // Sem cliente ou com cliente inválido, a venda segue como Cliente Geral.
+    $pdoValidacao = Database::conectarLocal();
+
+    if ($cliente_id !== null && (int)$cliente_id > 0) {
+        $stmtCliente = $pdoValidacao->prepare("
+            SELECT id
+            FROM clientes
+            WHERE id = ?
+              AND deleted_at IS NULL
+            LIMIT 1
+        ");
+
+        $stmtCliente->execute([(int)$cliente_id]);
+        $clienteValido = $stmtCliente->fetchColumn();
+
+        if ($clienteValido === false) {
+            logVenda('Cliente da sessão inexistente ou removido; venda seguirá como Cliente Geral', [
+                'cliente_id_invalido' => $cliente_id
+            ]);
+
+            unset($_SESSION['cliente_id'], $_SESSION['cliente_nome']);
+            $cliente_id = null;
+        } else {
+            $cliente_id = (int)$clienteValido;
+        }
+    } else {
+        $cliente_id = null;
+        unset($_SESSION['cliente_id'], $_SESSION['cliente_nome']);
+    }
     $dados = [
         'metodo_pagamento' => $metodoPagamento,
         'desconto' => $input['desconto'] ?? false,

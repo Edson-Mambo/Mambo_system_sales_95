@@ -113,14 +113,13 @@ if (!empty($_SESSION['cliente_id'])) {
 
 
     $stmtCliente = $pdo->prepare("
-        SELECT 
+        SELECT
             id,
             nome,
-            apelido,
-            telefone,
+            contacto AS telefone,
             email,
-            morada,
-            nuit
+            endereco AS morada,
+            nif AS nuit
         FROM clientes
         WHERE id = ?
         LIMIT 1

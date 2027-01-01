@@ -212,4 +212,89 @@ class BackofficeApiClient
             ];
         }
     }
+
+    /**
+     * Obtém as configurações comerciais do Back Office.
+     * Não guarda dados localmente e não interfere com a fila de sincronização.
+     */
+    public function obterConfiguracoesEmpresa(): array
+    {
+        try {
+            $c = $this->credenciais();
+
+            $resultado = $this->post(
+                $c['base_url'] . '/server/api/pos/configuracoes.php',
+                [
+                    'uuid' => $c['uuid'],
+                    'chave_api' => $c['chave_api']
+                ]
+            );
+
+            if (
+                $resultado['http'] !== 200 ||
+                ($resultado['dados']['sucesso'] ?? false) !== true
+            ) {
+                return [
+                    'sucesso' => false,
+                    'http' => $resultado['http'],
+                    'mensagem' => $resultado['dados']['mensagem']
+                        ?? 'Não foi possível obter as configurações do Back Office.',
+                    'configuracoes' => []
+                ];
+            }
+
+            $dados = $resultado['dados']['dados'] ?? [];
+            $configuracoes = $dados['configuracoes'] ?? null;
+
+            if (!is_array($configuracoes) || count($configuracoes) === 0) {
+                return [
+                    'sucesso' => false,
+                    'http' => 502,
+                    'mensagem' => 'Resposta sem configurações comerciais válidas.',
+                    'configuracoes' => []
+                ];
+            }
+
+            $permitidas = [
+                'nome_empresa',
+                'telefone',
+                'endereco',
+                'email_empresa',
+                'mensagem_rodape',
+                'nome_impressora',
+                'logo',
+                'bairro',
+                'rua_avenida',
+                'provincia',
+                'cidade',
+                'tipo_impressora',
+                'ip_impressora',
+                'porta_impressora',
+                'nuit_empresa',
+                'impressora_backup'
+            ];
+
+            $configuracoes = array_intersect_key(
+                $configuracoes,
+                array_flip($permitidas)
+            );
+
+            return [
+                'sucesso' => true,
+                'http' => 200,
+                'mensagem' => 'Configurações comerciais recebidas.',
+                'configuracoes' => $configuracoes
+            ];
+
+        } catch (Throwable $e) {
+            error_log('[BACKOFFICE_CONFIG] ' . $e->getMessage());
+
+            return [
+                'sucesso' => false,
+                'http' => 0,
+                'mensagem' => 'Falha de comunicação ao obter configurações comerciais.',
+                'configuracoes' => []
+            ];
+        }
+    }
 }

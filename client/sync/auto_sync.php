@@ -148,9 +148,32 @@ $resultadoFinal = [];
 
 try {
     require_once __DIR__ . '/../services/SyncService.php';
+    require_once __DIR__ . '/../services/ConfiguracaoEmpresaService.php';
 
+    // Sincronizacao operacional: vendas, clientes e movimentos.
     $resultado = (new SyncService())->sincronizarPendentes();
 
+    // Configuracoes comerciais: processo independente da fila operacional.
+    // Uma falha nesta etapa nao altera o resultado das vendas.
+    try {
+        $configuracoesEmpresa = (new ConfiguracaoEmpresaService())->sincronizar(true);
+    } catch (Throwable $e) {
+        error_log('[AUTO_SYNC_CONFIG_EMPRESA] Falha na actualizacao comercial.');
+
+        $configuracoesEmpresa = [
+            'sucesso' => false,
+            'aplicado' => false,
+            'mensagem' => 'Nao foi possivel actualizar as configuracoes comerciais.'
+        ];
+    }
+
+    $resultado['configuracoes_empresa'] = [
+        'sucesso' => (bool)($configuracoesEmpresa['sucesso'] ?? false),
+        'aplicado' => (bool)($configuracoesEmpresa['aplicado'] ?? false),
+        'mensagem' => (string)($configuracoesEmpresa['mensagem'] ?? '')
+    ];
+
+    // O estado HTTP continua a representar a sincronizacao operacional.
     $codigoHttp = !empty($resultado['sucesso']) ? 200 : 207;
     $resultadoFinal = $resultado;
 

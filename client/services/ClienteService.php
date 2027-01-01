@@ -583,6 +583,9 @@ class ClienteService
         );
 
         if (!$cliente) {
+            // Limpar referência antiga ou cliente já removido.
+            $this->limparCliente();
+
             return [
                 'id' => null,
                 'nome' => 'Cliente Geral'
