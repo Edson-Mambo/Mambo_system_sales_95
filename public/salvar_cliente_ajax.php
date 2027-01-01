@@ -10,6 +10,8 @@ header('Content-Type: application/json');
 
 
 require_once '../config/database.php';
+require_once __DIR__ . '/../helpers/uuid.php';
+
 $pdo = Database::conectar();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -39,8 +41,23 @@ if ($stmt_check->fetch()) {
 }
 
 // Inserir cliente
-$stmt_insert = $pdo->prepare("INSERT INTO clientes (nome, apelido, telefone, telefone_alt, email, morada) VALUES (?, ?, ?, ?, ?, ?)");
-$sucesso = $stmt_insert->execute([$nome, $apelido, $telefone, $telefone_alt, $email, $morada]);
+$uuid = mamboGerarUuidV4();
+
+$stmt_insert = $pdo->prepare("
+    INSERT INTO clientes
+        (uuid, nome, apelido, telefone, telefone_alt, email, morada)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+");
+
+$sucesso = $stmt_insert->execute([
+    $uuid,
+    $nome,
+    $apelido,
+    $telefone,
+    $telefone_alt,
+    $email,
+    $morada
+]);
 
 if ($sucesso) {
     echo json_encode([

@@ -7,6 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../helpers/voltar_menu.php';
 
 require_once '../config/database.php';
+require_once __DIR__ . '/../helpers/uuid.php';
+
 $pdo = Database::conectar();
 $cats = $pdo->query("SELECT * FROM categorias")->fetchAll();
 
@@ -18,8 +20,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $categoria = $_POST['categoria'] ?? '';
     $estoque = $_POST['estoque'] ?? 0; // Novo nome certo!
 
-    $stmt = $pdo->prepare("INSERT INTO produtos (nome, codigo_barra, preco, categoria_id, estoque) VALUES (?, ?, ?, ?, ?)");
-    $stmt->execute([$nome, $codigo_barra, $preco, $categoria, $estoque]);
+    $uuid = mamboGerarUuidV4();
+
+    $stmt = $pdo->prepare("
+        INSERT INTO produtos
+            (uuid, nome, codigo_barra, preco, categoria_id, estoque)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ");
+
+    $stmt->execute([
+        $uuid,
+        $nome,
+        $codigo_barra,
+        $preco,
+        $categoria,
+        $estoque
+    ]);
 
     echo "<div class='alert alert-success text-center'>Produto cadastrado com sucesso!</div>";
 }

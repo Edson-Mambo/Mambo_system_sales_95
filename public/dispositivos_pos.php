@@ -449,6 +449,16 @@ function criarLinha(dispositivo) {
 
     const id = Number(dispositivo.id);
 
+    if (estado === 'activo') {
+        acoes.appendChild(
+            criarBotao(
+                'Renovar chave API',
+                'btn-primary',
+                () => renovarChaveApi(id, dispositivo.codigo_dispositivo)
+            )
+        );
+    }
+
     if (estado !== 'activo') {
         acoes.appendChild(
             criarBotao('Activar', 'btn-success', () => alterarEstado(id, 'activo'))
@@ -664,6 +674,75 @@ document.getElementById('formRegisto').addEventListener('submit', async function
         botao.textContent = 'Registar dispositivo';
     }
 });
+
+async function renovarChaveApi(id, codigoDispositivo) {
+
+    if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        mostrarMensagem('ID de dispositivo inválido.', 'danger');
+        return;
+    }
+
+    const confirmado = confirm(
+        'ATENÇÃO!\n\n' +
+        'A chave API actual deste dispositivo será substituída.\n\n' +
+        'A nova chave será apresentada apenas uma vez.\n' +
+        'Terá de configurar a nova chave no POS antes de voltar a autenticar.\n\n' +
+        'Deseja continuar?'
+    );
+
+    if (!confirmado) {
+        return;
+    }
+
+    esconderMensagem();
+
+    try {
+
+        const resultado = await chamarAPI({
+            operacao: 'renovar_chave',
+            id: Number(id)
+        });
+
+        const credenciais = resultado.credenciais || {};
+        const novaChave = credenciais.chave_api || '';
+
+        if (!/^[a-f0-9]{64}$/i.test(novaChave)) {
+            throw new Error(
+                'A API não devolveu uma chave válida. Contacte o administrador.'
+            );
+        }
+
+        credenciaisActuais = {
+            codigo_dispositivo: codigoDispositivo || '',
+            chave_api: novaChave
+        };
+
+        document.getElementById('codigoGerado').textContent =
+            credenciaisActuais.codigo_dispositivo;
+
+        document.getElementById('chaveGerada').textContent =
+            credenciaisActuais.chave_api;
+
+        document.getElementById('credenciais').style.display = 'block';
+
+        document.getElementById('credenciais').scrollIntoView({
+            behavior: 'smooth',
+            block: 'center'
+        });
+
+        mostrarMensagem(
+            'Chave API renovada. Guarde a nova credencial antes de fechar esta área. A chave anterior já não é válida.',
+            'warning'
+        );
+
+    } catch (erro) {
+
+        mostrarMensagem(
+            'Erro ao renovar a chave API: ' + erro.message,
+            'danger'
+        );
+    }
+}
 
 async function alterarEstado(id, estado) {
     const nomes = {

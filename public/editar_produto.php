@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         // Atualiza o produto no banco
         $sql = "UPDATE produtos 
-                SET nome = ?, codigo_barra = ?, preco = ?, estoque = ?, categoria_id = ? 
+                SET nome = ?, codigo_barra = ?, preco = ?, estoque = ?, categoria_id = ?, updated_at = NOW() 
                 WHERE id = ?";
         $stmt = $pdo->prepare($sql);
         $sucesso = $stmt->execute([$nome, $codigo_barra, $preco, $estoque, $categoria_id, $id]);

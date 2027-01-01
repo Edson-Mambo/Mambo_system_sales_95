@@ -4,7 +4,7 @@ session_start();
 
 
 /* =========================
-   SEGURANÇA CLIENTE
+   SEGURANÃ‡A CLIENTE
 ========================= */
 
 if (empty($_SESSION['usuario_id'])) {
@@ -31,7 +31,7 @@ if (!in_array($nivel, ['admin', 'administrador', 'gerente'])) {
 
 
 /* =========================
-   TIMEOUT SESSÃO
+   TIMEOUT SESSÃƒO
 ========================= */
 
 $timeout = 30 * 60; // 30 minutos
@@ -48,7 +48,7 @@ if (isset($_SESSION['ultimo_acesso'])) {
 
 
         header(
-            "Location: /Mambo_system_sales_95/client/auth/login.php?mensagem=Sessão expirada."
+            "Location: /Mambo_system_sales_95/client/auth/login.php?mensagem=SessÃ£o expirada."
         );
 
         exit();
@@ -59,6 +59,23 @@ if (isset($_SESSION['ultimo_acesso'])) {
 
 
 $_SESSION['ultimo_acesso'] = time();
+
+/* =========================
+   UTILIZADOR LOGADO
+========================= */
+$usuario = $_SESSION['nome'] ?? 'Gerente';
+
+/* =========================
+   KPI INICIAL
+   (CARREGAMENTO PELA API)
+========================= */
+$kpi = [
+    'vendasHoje'     => 0,
+    'faturacaoTotal' => 0,
+    'totalProdutos'  => 0,
+    'stockBaixo'     => 0,
+    'totalUsuarios'  => 0
+];
 
 
 ?>
@@ -240,74 +257,75 @@ body{
 <!-- ================= MENU ORIGINAL ================= -->
 <div class="navbar">
 
-    <div class="brand">🚀 Mambo System 95</div>
+    <div class="brand">ðŸš€ Mambo System 95</div>
 
     <div class="menu">
 
         <!-- CADASTROS -->
         <div class="menu-item">
-            <a href="#">Cadastros ▾</a>
+            <a href="#">Cadastros â–¾</a>
             <div class="dropdown">
                 <a href="cadastrar_produto.php">Cadastrar Produto</a>
-                <a href="cadastrar_usuario.php">Cadastrar Usuário</a>
+                <a href="cadastrar_usuario.php">Cadastrar UsuÃ¡rio</a>
                 <a href="ajustar_estoque.php">Ajustar Estoque</a>
-                <a href="../src/View/recepcao_estoque.view.php">Recepção de Estoque</a>
+                <a href="../src/View/recepcao_estoque.view.php">RecepÃ§Ã£o de Estoque</a>
             </div>
         </div>
 
         <!-- LISTAGEM -->
         <div class="menu-item">
-            <a href="#">Listagem ▾</a>
+            <a href="#">Listagem â–¾</a>
             <div class="dropdown">
-                <a href="../src/View/listar_usuario.php">Listar Usuários</a>
+                <a href="../src/View/listar_usuario.php">Listar UsuÃ¡rios</a>
                 <a href="../src/View/listar_produtos.view.php">Produtos</a>
                 
             </div>
         </div>
 
         <div class="menu-item">
-            <a href="label_generator.php">🏷️ Label</a>
+            <a href="label_generator.php">ðŸ·ï¸ Label</a>
         </div>
 
 
         <div class="menu-item">
-            <a href="../src/View/inventario.view.php">Inventário</a>
+            <a href="../src/View/inventario.view.php">InventÃ¡rio</a>
         </div>        
 
-        <!-- RELATÓRIOS -->
+        <!-- RELATÃ“RIOS -->
         <div class="menu-item">
-            <a href="#">Relatórios ▾</a>
+            <a href="#">RelatÃ³rios â–¾</a>
             <div class="dropdown">
                 <a href="relatorio_vendas.php">Vendas</a>
                 <a href="relatorio_venda_por_venda.php">Detalhado</a>
                 <a href="relatorio_estoque.php">Estoque</a>
-                <a href="../src/View/relatorio_recepcao.php">Recepção Estoque</a>
+                <a href="../src/View/relatorio_recepcao.php">RecepÃ§Ã£o Estoque</a>
             </div>
         </div>
 
         <!-- VENDA -->
         <div class="menu-item">
-            <a href="#">Venda ▾</a>
+            <a href="#">Venda â–¾</a>
             <div class="dropdown">
                 <a href="venda.php">Nova Venda</a>
             </div>
         </div>
 
-        <!-- CONFIGURAÇÕES -->
+        <!-- CONFIGURAÃ‡Ã•ES -->
         <div class="menu-item">
-            <a href="#">Configurações ▾</a>
+            <a href="#">ConfiguraÃ§Ãµes â–¾</a>
             <div class="dropdown">
                 
                 <a href="configuracoes_empresa.php">Info Empresa</a>
             </div>
         </div>
 
-        <!-- SEGURANÇA -->
+        <!-- SEGURANÃ‡A -->
         <div class="menu-item">
-            <a href="#">🔒 Segurança ▾</a>
+            <a href="#">ðŸ”’ SeguranÃ§a â–¾</a>
             <div class="dropdown">
                 <a href="system_scan.php">Logs</a>
-                <a href="permissoes.php">Permissões</a>
+                <a href="sincronizacao_falhas.php">Falhas de Sincronização</a>
+                <a href="permissoes.php">PermissÃµes</a>
                 <a href="alterar_senha.php">Alterar Senha</a>
             </div>
         </div>
@@ -325,16 +343,16 @@ body{
 <section class="hero">
     <h1>ERP Mambo System 95</h1>
     <p>
-        Sistema ERP profissional desenvolvido para gestão completa de operações empresariais em tempo real.
-        Integra vendas, stock, utilizadores, relatórios avançados e auditoria centralizada, permitindo controlo total e decisões estratégicas baseadas em dados.
+        Sistema ERP profissional desenvolvido para gestÃ£o completa de operaÃ§Ãµes empresariais em tempo real.
+        Integra vendas, stock, utilizadores, relatÃ³rios avanÃ§ados e auditoria centralizada, permitindo controlo total e decisÃµes estratÃ©gicas baseadas em dados.
     </p>
 
     <div class="hero-tags">
-        <span>📦 Stock Inteligente</span>
-        <span>💰 Vendas em Tempo Real</span>
-        <span>👤 Gestão de Utilizadores</span>
-        <span>🔐 Segurança ERP</span>
-        <span>📊 Relatórios Avançados</span>
+        <span>ðŸ“¦ Stock Inteligente</span>
+        <span>ðŸ’° Vendas em Tempo Real</span>
+        <span>ðŸ‘¤ GestÃ£o de Utilizadores</span>
+        <span>ðŸ” SeguranÃ§a ERP</span>
+        <span>ðŸ“Š RelatÃ³rios AvanÃ§ados</span>
     </div>
 </section>
 
@@ -348,7 +366,7 @@ body{
 
     <div class="kpi-card">
         <div class="kpi-value" id="faturacaoTotal"><?= number_format($kpi['faturacaoTotal'],2) ?></div>
-        <div class="kpi-label">Faturação Total</div>
+        <div class="kpi-label">FaturaÃ§Ã£o Total</div>
     </div>
 
     <div class="kpi-card">

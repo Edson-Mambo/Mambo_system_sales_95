@@ -30,6 +30,12 @@ if (isset($_POST['login'])) {
 
             // 🔥 IMPORTANTE: compatível com POS
             $_SESSION['nivel'] = strtolower(trim($user['nivel']));
+            /* MAMBO_SESSAO_PADRONIZADA_SYNC */
+            $_SESSION['usuario_nome'] = (string)$user['nome'];
+            $_SESSION['nivel_acesso'] = $_SESSION['nivel'];
+            $_SESSION['logado'] = true;
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            $_SESSION['ultimo_acesso'] = time();
 
             unset($_SESSION['abertura_id'], $_SESSION['carrinho']);
 

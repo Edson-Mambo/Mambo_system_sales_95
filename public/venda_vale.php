@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once '../config/database.php';
+require_once __DIR__ . '/../helpers/uuid.php';
 require_once __DIR__ . '/configuracoes/logMiddleware.php';
 
 // --------------------------
@@ -190,7 +191,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cadastrar_cliente']))
         if ($stmt->fetch()) {
             $erro = "Telefone já cadastrado.";
         } else {
-            $pdo->prepare("INSERT INTO clientes (nome, telefone) VALUES (?, ?)")->execute([$nome, $telefone]);
+            $uuid = mamboGerarUuidV4();
+
+            $pdo->prepare("
+                INSERT INTO clientes (uuid, nome, telefone)
+                VALUES (?, ?, ?)
+            ")->execute([$uuid, $nome, $telefone]);
             $_SESSION['cliente_id'] = $pdo->lastInsertId();
             $_SESSION['mensagem'] = "Cliente cadastrado com sucesso!";
             header('Location: venda_vale.php');

@@ -139,6 +139,43 @@ try {
                 'aviso' => 'Guarde a chave API. Ela nao sera apresentada novamente.'
             ]);
 
+        case 'renovar_chave':
+
+            $id = filter_var(
+                $entrada['id'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+
+            if (!$id || $id <= 0) {
+                responder(422, [
+                    'sucesso' => false,
+                    'mensagem' => 'ID de dispositivo inválido.'
+                ]);
+            }
+
+            // Gerar uma chave API nova.
+            $novaChaveApi = bin2hex(random_bytes(32));
+
+            $renovada = $service->renovarChaveApi(
+                (int) $id,
+                $novaChaveApi
+            );
+
+            if (!$renovada) {
+                responder(404, [
+                    'sucesso' => false,
+                    'mensagem' => 'Dispositivo inexistente ou não activo.'
+                ]);
+            }
+
+            responder(200, [
+                'sucesso' => true,
+                'mensagem' => 'Chave API renovada com sucesso.',
+                'credenciais' => [
+                    'chave_api' => $novaChaveApi
+                ],
+                'aviso' => 'Guarde esta chave. Não será apresentada novamente.'
+            ]);
         case 'alterar_estado':
 
             $id = filter_var(

@@ -3,6 +3,7 @@ session_start();
 header('Content-Type: application/json');
 
 require_once '../config/database.php';
+require_once __DIR__ . '/../helpers/uuid.php';
 
 $pdo = Database::conectar();
 
@@ -23,12 +24,23 @@ if ($nome === '' || $telefone === '') {
     exit;
 }
 
+$uuid = mamboGerarUuidV4();
+
 $stmt = $pdo->prepare("
-    INSERT INTO clientes (nome, apelido, telefone, telefone_alt, email, morada)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO clientes
+        (uuid, nome, apelido, telefone, telefone_alt, email, morada)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
 ");
 
-$stmt->execute([$nome, $apelido, $telefone, $telefone_alt, $email, $morada]);
+$stmt->execute([
+    $uuid,
+    $nome,
+    $apelido,
+    $telefone,
+    $telefone_alt,
+    $email,
+    $morada
+]);
 
 $id = $pdo->lastInsertId();
 
