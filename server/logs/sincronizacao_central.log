@@ -30532,3 +30532,54 @@ CODIGO_SAIDA: 0
 }
 CODIGO_SAIDA: 0
 ----------------------------------------
+[2027-01-01 08:47:41]
+{
+    "data_execucao": "2027-01-01 08:47:40",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-01 08:48:33]
+{
+    "data_execucao": "2027-01-01 08:48:33",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-01 08:49:33]
+{
+    "data_execucao": "2027-01-01 08:49:33",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------

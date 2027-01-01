@@ -925,3 +925,12 @@ CODIGO_SAIDA: 0
 }
 CODIGO_SAIDA: 0
 ----------------------------------------
+[2027-01-01 08:46:35]
+{
+    "sucesso": true,
+    "uuid": "32210e43-6151-4e9f-b4df-166f2f40866c",
+    "actualizada": false,
+    "mensagem": "Metadados registados na fila offline."
+}
+CODIGO_SAIDA: 0
+----------------------------------------
