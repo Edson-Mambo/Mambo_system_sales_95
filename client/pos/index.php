@@ -11,7 +11,7 @@ require_once __DIR__ . '/../config/database.php';
 
 
 /* =========================
-   AUTENTICAÃ‡ÃƒO
+   AUTENTICAÇÃO
 ========================= */
 
 if (empty($_SESSION['usuario_id'])) {
@@ -90,6 +90,10 @@ $usuario_nome =
     $_SESSION['usuario_nome']
     ?? $_SESSION['nome']
     ?? 'Caixa';
+
+$usuario_nome = function_exists('mb_strtoupper')
+    ? mb_strtoupper(trim((string)$usuario_nome), 'UTF-8')
+    : strtoupper(trim((string)$usuario_nome));
 
 
 
@@ -281,7 +285,7 @@ if (
 
 
             $_SESSION['erro'] =
-                "Produto nÃ£o encontrado.";
+                "Produto não encontrado.";
 
         }
 
@@ -304,6 +308,9 @@ if (
 
 $numero_recibo = 'REC-' . time();
 
+$codigo_venda_exibicao = '---';
+$data_hora_pos = (new DateTimeImmutable('now', new DateTimeZone('Africa/Maputo')))->format('d/m/Y H:i');
+
 
 
 /* =========================
@@ -322,7 +329,7 @@ unset($_SESSION['erro']);
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>POS â€” Mambo System</title>
+<title>POS — Mambo System</title>
 
 <link href="../../bootstrap/bootstrap-5.3.3/css/bootstrap.min.css" rel="stylesheet" />
 <script src="../../bootstrap/bootstrap-5.3.3/js/jquery.min.js" defer></script>
@@ -359,7 +366,7 @@ unset($_SESSION['erro']);
     margin: 0;
   }
 
-  /* â”€â”€ TOPBAR â”€â”€ */
+  /* ── TOPBAR ── */
   .topbar {
     background: var(--brand);
     padding: .6rem 1.25rem;
@@ -404,7 +411,7 @@ unset($_SESSION['erro']);
     gap: .4rem;
   }
 
-  /* â”€â”€ CLIENTE BADGE â”€â”€ */
+  /* ── CLIENTE BADGE ── */
   .cliente-badge {
     display: inline-flex;
     align-items: center;
@@ -427,7 +434,7 @@ unset($_SESSION['erro']);
   .cliente-badge:hover { background: rgba(255,255,255,.22); }
   .cliente-badge.tem-cliente { background: rgba(255,255,255,.25); border-color: rgba(255,255,255,.5); }
 
-  /* â”€â”€ BOTÃ•ES TOPBAR â”€â”€ */
+  /* ── BOTÕES TOPBAR ── */
   .topbar .btn-sm {
     font-size: .78rem;
     padding: .28rem .7rem;
@@ -458,7 +465,7 @@ unset($_SESSION['erro']);
     color: #fff;
   }
 
-  /* â”€â”€ CARDS â”€â”€ */
+  /* ── CARDS ── */
   .card-pos {
     background: var(--card);
     border: 1px solid var(--border);
@@ -470,7 +477,7 @@ unset($_SESSION['erro']);
 
   .card-pos.p-0 { padding: 0; }
 
-  /* â”€â”€ PRODUTO SEARCH â”€â”€ */
+  /* ── PRODUTO SEARCH ── */
   .search-wrap { position: relative; }
 
   #resultado_produtos {
@@ -505,7 +512,7 @@ unset($_SESSION['erro']);
   .produto-item .prod-meta { font-size: .77rem; color: var(--muted); }
   .produto-item .prod-preco { font-weight: 700; color: var(--brand); font-size: .9rem; white-space: nowrap; }
 
-  /* â”€â”€ TABELA CARRINHO â”€â”€ */
+  /* ── TABELA CARRINHO ── */
   .table thead th {
     background: #1e2530;
     color: #e8ecf0;
@@ -544,7 +551,7 @@ unset($_SESSION['erro']);
     font-family: monospace;
   }
 
-  /* â”€â”€ TOTAL DISPLAY â”€â”€ */
+  /* ── TOTAL DISPLAY ── */
   .total-pill {
     display: inline-flex;
     align-items: center;
@@ -558,7 +565,7 @@ unset($_SESSION['erro']);
     gap: .3rem;
   }
 
-  /* â”€â”€ MODAL â”€â”€ */
+  /* ── MODAL ── */
   .modal-header {
     background: #f8f9fb;
     border-bottom: 2px solid var(--brand);
@@ -569,7 +576,7 @@ unset($_SESSION['erro']);
 
   .modal-footer { border-top: 1px solid var(--border); padding: .75rem 1.25rem; }
 
-  /* â”€â”€ FINALIZAR â”€â”€ */
+  /* ── FINALIZAR ── */
   .total-display {
     font-size: 2rem;
     font-weight: 800;
@@ -599,7 +606,7 @@ unset($_SESSION['erro']);
   #troco.negativo { color: var(--danger); }
   #troco.positivo { color: var(--success); }
 
-  /* â”€â”€ CLIENTE LISTA â”€â”€ */
+  /* ── CLIENTE LISTA ── */
   .cliente-item-btn {
     width: 100%;
     text-align: left;
@@ -634,7 +641,7 @@ unset($_SESSION['erro']);
   .cliente-item-btn .ci-nome { font-weight: 600; font-size: .88rem; }
   .cliente-item-btn .ci-tel  { font-size: .78rem; color: var(--muted); }
 
-  /* â”€â”€ EMPTY STATE â”€â”€ */
+  /* ── EMPTY STATE ── */
   .empty-cart {
     padding: 3.5rem 1rem;
     text-align: center;
@@ -644,20 +651,20 @@ unset($_SESSION['erro']);
   .empty-cart .icon { font-size: 3rem; margin-bottom: .75rem; opacity: .4; }
   .empty-cart .msg  { font-size: .95rem; font-weight: 500; }
 
-  /* â”€â”€ ALERTS â”€â”€ */
+  /* ── ALERTS ── */
   .alert { border-radius: var(--radius-sm); font-size: .88rem; }
 
-  /* â”€â”€ FORM CONTROLS â”€â”€ */
+  /* ── FORM CONTROLS ── */
   .form-control:focus, .form-select:focus {
     border-color: var(--brand);
     box-shadow: 0 0 0 3px rgba(26,86,219,.12);
   }
 
-  /* â”€â”€ REMOVER LINHA â”€â”€ */
+  /* ── REMOVER LINHA ── */
   @keyframes fadeOut { to { opacity: 0; transform: translateX(20px); } }
   .linha-removendo { animation: fadeOut .3s ease forwards; }
 
-  /* â”€â”€ SPINNER INLINE â”€â”€ */
+  /* ── SPINNER INLINE ── */
   .spin {
     display: inline-block;
     width: 14px; height: 14px;
@@ -668,7 +675,7 @@ unset($_SESSION['erro']);
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* â”€â”€ TOAST â”€â”€ */
+  /* ── TOAST ── */
   #toast-pos {
     position: fixed;
     bottom: 1.5rem;
@@ -702,14 +709,14 @@ unset($_SESSION['erro']);
 <div class="topbar">
 
   <div class="brand">
-    ðŸª Mambo System
+    🏪 Mambo System
     <span>/ Ponto de Venda</span>
   </div>
 
   <div class="meta">
-    <span>ðŸ‘¤ <strong><?= htmlspecialchars($usuario_nome) ?></strong></span>
-    <span>ðŸ§¾ <strong><?= htmlspecialchars($numero_recibo) ?></strong></span>
-    <span>ðŸ• <?= date('d/m/Y H:i') ?></span>
+    <span id="metaOperador">👤 <strong><?= htmlspecialchars($usuario_nome, ENT_QUOTES, 'UTF-8') ?></strong></span>
+    <span id="metaCodigoVenda">🧾 <strong><?= htmlspecialchars($codigo_venda_exibicao, ENT_QUOTES, 'UTF-8') ?></strong></span>
+    <span id="metaDataVenda">🕐 <?= htmlspecialchars($data_hora_pos, ENT_QUOTES, 'UTF-8') ?></span>
   </div>
 
   <div class="topbar-actions">
@@ -717,30 +724,31 @@ unset($_SESSION['erro']);
     <span class="cliente-badge <?= $clienteSelecionado['id'] ? 'tem-cliente' : '' ?>"
           title="Cliente selecionado"
           id="clienteBadgeWrap">
-      ðŸ‘¤ <span id="clienteSelecionadoTexto"><?= htmlspecialchars($clienteSelecionado['nome']) ?></span>
+      👤 <span id="clienteSelecionadoTexto"><?= htmlspecialchars($clienteSelecionado['nome']) ?></span>
     </span>
     <input type="hidden" id="clienteSelecionadoId" value="<?= htmlspecialchars($clienteSelecionado['id'] ?? '') ?>">
 
     <button class="btn btn-sm btn-topbar-light" data-bs-toggle="modal" data-bs-target="#modalBuscarCliente">
-      ðŸ” Buscar Cliente
+      🔍 Buscar Cliente
     </button>
 
     <button class="btn btn-sm btn-topbar-light" data-bs-toggle="modal" data-bs-target="#modalCadastrarCliente">
-      âž• Novo Cliente
+      ➕ Novo Cliente
     </button>
 
-    <a href="factura_cotacao.php?tipo=factura&venda_id=<?= htmlspecialchars($numero_recibo) ?>"
+    <a id="linkFacturaVenda" href="../../public/factura_cotacao.php?tipo=factura"
        class="btn btn-sm btn-topbar-light">
-      ðŸ§¾ Fatura
+      🧾 Fatura
     </a>
 
-    <a href="../src/View/cotacao.view.php?tipo=cotacao&venda_id=<?= htmlspecialchars($numero_recibo) ?>"
-       class="btn btn-sm btn-topbar-light">
-      ðŸ“„ CotaÃ§Ã£o
-    </a>
+    <a id="linkCotacaoVenda"
+   href="../../public/cotacao.php?modo=venda"
+   class="btn btn-sm btn-topbar-light">
+  📄 Cotação
+</a>
 
     <a href="/Mambo_system_sales_95/client/auth/logout.php" class="btn btn-sm btn-topbar-danger">
-      ðŸ”’ Sair
+      🔒 Sair
     </a>
 
   </div>
@@ -748,13 +756,13 @@ unset($_SESSION['erro']);
 
 
 <!-- =====================
-     CONTEÃšDO PRINCIPAL
+     CONTEÚDO PRINCIPAL
 ===================== -->
 <div class="container-fluid px-4 pt-3" style="max-width:1400px;">
 
   <?php if ($erro_flash) : ?>
     <div class="alert alert-warning alert-dismissible fade show" role="alert">
-      âš ï¸ <?= htmlspecialchars($erro_flash) ?>
+      ⚠️ <?= htmlspecialchars($erro_flash) ?>
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
   <?php endif; ?>
@@ -765,14 +773,14 @@ unset($_SESSION['erro']);
 
       <div class="col-md-6">
         <label for="busca_produto" class="form-label fw-semibold mb-1" style="font-size:.85rem;">
-          CÃ³digo de Barras / Nome do Produto
+          Código de Barras / Nome do Produto
         </label>
         <div class="search-wrap">
           <input type="text"
                  id="busca_produto"
                  name="busca_produto"
                  class="form-control form-control-lg"
-                 placeholder="Pesquise por cÃ³digo ou nomeâ€¦"
+                 placeholder="Pesquise por código ou nome…"
                  required autofocus
                  autocomplete="off">
           <div id="resultado_produtos"></div>
@@ -787,7 +795,7 @@ unset($_SESSION['erro']);
 
       <div class="col-md-4 d-flex gap-2">
         <button type="submit" name="adicionar" class="btn btn-primary btn-lg flex-fill fw-semibold">
-          âž• Adicionar
+          ➕ Adicionar
         </button>
         <?php if (!empty($carrinho)) : ?>
           <button type="button"
@@ -795,7 +803,7 @@ unset($_SESSION['erro']);
                   style="background:var(--success);color:#fff;border:none;"
                   data-bs-toggle="modal"
                   data-bs-target="#finalizarModal">
-            âœ… Finalizar <kbd class="ms-1" style="background:rgba(255,255,255,.25);color:#fff;border-radius:4px;">F9</kbd>
+            ✅ Finalizar <kbd class="ms-1" style="background:rgba(255,255,255,.25);color:#fff;border-radius:4px;">F9</kbd>
           </button>
         <?php endif; ?>
       </div>
@@ -806,7 +814,7 @@ unset($_SESSION['erro']);
   <!-- Tabela Carrinho -->
   <div class="card-pos p-0 overflow-hidden">
 
-    <!-- CabeÃ§alho da tabela com total -->
+    <!-- Cabeçalho da tabela com total -->
     <?php if (!empty($carrinho)) : ?>
     <div class="d-flex align-items-center justify-content-between px-3 py-2"
          style="border-bottom:1px solid var(--border); background:#fafbfc;">
@@ -826,10 +834,10 @@ unset($_SESSION['erro']);
           <tr>
             <th style="width:40px">#</th>
             <th>Produto</th>
-            <th style="width:130px">PreÃ§o Unit.</th>
+            <th style="width:130px">Preço Unit.</th>
             <th style="width:70px" class="text-center">Qtd.</th>
             <th style="width:140px">Subtotal</th>
-            <th style="width:100px" class="text-center">AÃ§Ã£o</th>
+            <th style="width:100px" class="text-center">Ação</th>
           </tr>
         </thead>
 
@@ -855,7 +863,7 @@ unset($_SESSION['erro']);
                         class="btn btn-outline-danger btn-sm btn-remover"
                         data-codigo="<?= htmlspecialchars($codigo) ?>"
                         title="Remover produto">
-                  ðŸ—‘
+                  🗑
                 </button>
               </td>
             </tr>
@@ -864,8 +872,8 @@ unset($_SESSION['erro']);
             <tr id="linhaVazia">
               <td colspan="6">
                 <div class="empty-cart">
-                  <div class="icon">ðŸ›’</div>
-                  <div class="msg">Carrinho vazio â€” pesquise um produto acima para comeÃ§ar.</div>
+                  <div class="icon">🛒</div>
+                  <div class="msg">Carrinho vazio — pesquise um produto acima para começar.</div>
                 </div>
               </td>
             </tr>
@@ -889,14 +897,14 @@ unset($_SESSION['erro']);
 
 
 <!-- ============================================================
-     MODAL â€” BUSCAR CLIENTE
+     MODAL — BUSCAR CLIENTE
 ============================================================ -->
 <div class="modal fade" id="modalBuscarCliente" tabindex="-1" aria-labelledby="lblBuscarCliente" aria-modal="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
 
       <div class="modal-header">
-        <h5 class="modal-title" id="lblBuscarCliente">ðŸ” Buscar Cliente</h5>
+        <h5 class="modal-title" id="lblBuscarCliente">🔍 Buscar Cliente</h5>
         <button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
       </div>
 
@@ -904,7 +912,7 @@ unset($_SESSION['erro']);
         <div class="d-flex gap-2 mb-3">
           <input id="buscar_cliente_input"
                  class="form-control"
-                 placeholder="Nome ou telefone (mÃ­nimo 2 caracteres)â€¦"
+                 placeholder="Nome ou telefone (mínimo 2 caracteres)…"
                  autocomplete="off">
           <button class="btn btn-primary px-4 fw-semibold" id="btnBuscarCliente" type="button">
             Buscar
@@ -923,14 +931,14 @@ unset($_SESSION['erro']);
 
 
 <!-- ============================================================
-     MODAL â€” CADASTRAR CLIENTE
+     MODAL — CADASTRAR CLIENTE
 ============================================================ -->
 <div class="modal fade" id="modalCadastrarCliente" tabindex="-1" aria-labelledby="lblCadastrarCliente" aria-modal="true">
   <div class="modal-dialog modal-dialog-centered">
     <form id="formCadastrarCliente" class="modal-content" novalidate>
 
       <div class="modal-header">
-        <h5 class="modal-title" id="lblCadastrarCliente">âž• Cadastrar Novo Cliente</h5>
+        <h5 class="modal-title" id="lblCadastrarCliente">➕ Cadastrar Novo Cliente</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
       </div>
 
@@ -957,13 +965,13 @@ unset($_SESSION['erro']);
         </div>
         <div class="col-12">
           <label class="form-label fw-semibold" style="font-size:.83rem;">Morada</label>
-          <textarea class="form-control" name="morada_cliente" id="morada_cliente" rows="2" placeholder="EndereÃ§o"></textarea>
+          <textarea class="form-control" name="morada_cliente" id="morada_cliente" rows="2" placeholder="Endereço"></textarea>
         </div>
       </div>
 
       <div class="modal-footer">
         <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancelar</button>
-        <button class="btn btn-primary fw-semibold" type="submit" id="btnSalvarCliente">ðŸ’¾ Salvar Cliente</button>
+        <button class="btn btn-primary fw-semibold" type="submit" id="btnSalvarCliente">💾 Salvar Cliente</button>
       </div>
 
     </form>
@@ -972,32 +980,32 @@ unset($_SESSION['erro']);
 
 
 <!-- ============================================================
-     MODAL â€” AUTORIZAÃ‡ÃƒO PARA REMOVER
+     MODAL — AUTORIZAÇÃO PARA REMOVER
 ============================================================ -->
 <div class="modal fade" id="modalAutorizacao" tabindex="-1" aria-labelledby="lblAutorizacao" aria-modal="true">
   <div class="modal-dialog modal-dialog-centered" style="max-width:420px;">
     <form id="formAutorizacao" class="modal-content" novalidate>
 
       <div class="modal-header">
-        <h5 class="modal-title" id="lblAutorizacao">ðŸ” AutorizaÃ§Ã£o NecessÃ¡ria</h5>
+        <h5 class="modal-title" id="lblAutorizacao">🔐 Autorização Necessária</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
       </div>
 
       <div class="modal-body" style="padding:1.25rem;">
         <input type="hidden" id="codigoProdutoRemover">
         <div class="alert alert-warning py-2 mb-3" style="font-size:.83rem;">
-          Para remover um produto Ã© necessÃ¡ria a senha de gerente ou supervisor.
+          Para remover um produto é necessária a senha de gerente ou supervisor.
         </div>
-        <label class="form-label fw-semibold">Senha de autorizaÃ§Ã£o</label>
-        <input type="password" class="form-control form-control-lg" id="senha_autorizacao" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" required>
+        <label class="form-label fw-semibold">Senha de autorização</label>
+        <input type="password" class="form-control form-control-lg" id="senha_autorizacao" placeholder="••••••••" required>
         <div id="erro_autorizacao" class="text-danger small mt-2 d-none">
-          âŒ Senha incorreta ou sem permissÃ£o.
+          ❌ Senha incorreta ou sem permissão.
         </div>
       </div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <button type="submit" class="btn btn-danger fw-semibold" id="btnConfirmarRemover">Confirmar RemoÃ§Ã£o</button>
+        <button type="submit" class="btn btn-danger fw-semibold" id="btnConfirmarRemover">Confirmar Remoção</button>
       </div>
 
     </form>
@@ -1006,14 +1014,14 @@ unset($_SESSION['erro']);
 
 
 <!-- ============================================================
-     MODAL â€” FINALIZAR VENDA
+     MODAL — FINALIZAR VENDA
 ============================================================ -->
 <div class="modal fade" id="finalizarModal" tabindex="-1" aria-labelledby="lblFinalizarVenda" aria-modal="true">
   <div class="modal-dialog modal-dialog-centered" style="max-width:480px;">
     <form id="formFinalizarVenda" class="modal-content" novalidate>
 
       <div class="modal-header">
-        <h5 class="modal-title" id="lblFinalizarVenda">ðŸ’³ Finalizar Venda</h5>
+        <h5 class="modal-title" id="lblFinalizarVenda">💳 Finalizar Venda</h5>
         <button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
       </div>
 
@@ -1033,43 +1041,43 @@ unset($_SESSION['erro']);
         <div class="form-check mb-3 p-3 rounded" style="background:#fffbf0;border:1px solid #fde68a;">
           <input class="form-check-input" type="checkbox" id="desconto_colaborador">
           <label class="form-check-label fw-semibold" for="desconto_colaborador" style="cursor:pointer;">
-            ðŸ· Desconto Colaborador <span style="color:var(--success);">(âˆ’10%)</span>
+            🏷 Desconto Colaborador <span style="color:var(--success);">(−10%)</span>
           </label>
         </div>
 
-        <!-- MÃ©todo de pagamento â€” cards -->
+        <!-- Método de pagamento — cards -->
         <div class="mb-3">
-          <label class="form-label fw-semibold mb-2" style="font-size:.85rem;">MÃ©todo de Pagamento</label>
+          <label class="form-label fw-semibold mb-2" style="font-size:.85rem;">Método de Pagamento</label>
           <div class="row g-2" id="metodosGrid">
             <div class="col-3">
               <div class="pagamento-card" data-metodo="dinheiro">
-                <span class="emoji">ðŸ’µ</span>Dinheiro
+                <span class="emoji">💵</span>Dinheiro
               </div>
             </div>
             <div class="col-3">
               <div class="pagamento-card" data-metodo="mpesa">
-                <span class="emoji">ðŸ“±</span>M-Pesa
+                <span class="emoji">📱</span>M-Pesa
               </div>
             </div>
             <div class="col-3">
               <div class="pagamento-card" data-metodo="emola">
-                <span class="emoji">ðŸ“²</span>E-Mola
+                <span class="emoji">📲</span>E-Mola
               </div>
             </div>
             <div class="col-3">
               <div class="pagamento-card" data-metodo="cartao">
-                <span class="emoji">ðŸ’³</span>CartÃ£o
+                <span class="emoji">💳</span>Cartão
               </div>
             </div>
           </div>
           <input type="hidden" id="metodo_pagamento">
-          <div id="erroMetodo" class="text-danger small mt-1 d-none">Selecione um mÃ©todo de pagamento.</div>
+          <div id="erroMetodo" class="text-danger small mt-1 d-none">Selecione um método de pagamento.</div>
         </div>
 
-        <!-- NÂº autorizaÃ§Ã£o -->
+        <!-- Nº autorização -->
         <div class="mb-3 d-none" id="div_numero_autorizacao">
-          <label class="form-label fw-semibold" style="font-size:.85rem;">NÂº CartÃ£o / ReferÃªncia</label>
-          <input type="text" class="form-control" id="numero_autorizacao" placeholder="Ref. de autorizaÃ§Ã£o">
+          <label class="form-label fw-semibold" style="font-size:.85rem;">Nº Cartão / Referência</label>
+          <input type="text" class="form-control" id="numero_autorizacao" placeholder="Ref. de autorização">
         </div>
 
         <!-- Valor pago -->
@@ -1084,7 +1092,7 @@ unset($_SESSION['erro']);
         <div class="p-3 rounded" style="background:#f8f9fb;border:1px solid var(--border);">
           <div class="d-flex justify-content-between align-items-center">
             <span style="font-size:.85rem;font-weight:600;color:var(--muted);">TROCO</span>
-            <span class="fs-5 fw-bold" id="troco" style="letter-spacing:-.3px;">â€”</span>
+            <span class="fs-5 fw-bold" id="troco" style="letter-spacing:-.3px;">—</span>
           </div>
         </div>
 
@@ -1094,7 +1102,7 @@ unset($_SESSION['erro']);
         <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Cancelar</button>
         <button class="btn btn-lg fw-bold px-4" type="submit" id="btnConfirmarVenda"
                 style="background:var(--success);color:#fff;border:none;">
-          âœ… Confirmar Venda
+          ✅ Confirmar Venda
         </button>
       </div>
 
@@ -1110,9 +1118,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const TOTAL_BASE = <?= json_encode((float)$total) ?>;
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-     UTILITÃRIO: TOAST (robust)
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ─────────────────────────────────────────
+     UTILITÁRIO: TOAST (robust)
+  ───────────────────────────────────────── */
   const toastEl = document.getElementById("toast-pos");
   let toastTimer;
 
@@ -1128,9 +1136,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 3200);
   }
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      SAFE FETCH JSON
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   async function fetchJSON(url, options = {}) {
     const res = await fetch(url, options);
     const text = await res.text();
@@ -1138,14 +1146,14 @@ document.addEventListener("DOMContentLoaded", function () {
     try {
       return JSON.parse(text);
     } catch (e) {
-      console.error("Resposta invÃ¡lida:", text);
-      throw new Error("Resposta invÃ¡lida do servidor.");
+      console.error("Resposta inválida:", text);
+      throw new Error("Resposta inválida do servidor.");
     }
   }
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      AUTOCOMPLETE PRODUTO
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   const campoProduto = document.getElementById("busca_produto");
   const resultadoDiv = document.getElementById("resultado_produtos");
   let debounceTimer;
@@ -1211,9 +1219,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-     MÃ‰TODO PAGAMENTO
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ─────────────────────────────────────────
+     MÉTODO PAGAMENTO
+  ───────────────────────────────────────── */
   const metodoInput = document.getElementById("metodo_pagamento");
   const divNumAuth  = document.getElementById("div_numero_autorizacao");
 
@@ -1232,9 +1240,9 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      TOTAIS / TROCO
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   const descontoCheck = document.getElementById("desconto_colaborador");
   const valorPago     = document.getElementById("valor_pago");
   const totalFinalEl  = document.getElementById("totalFinal");
@@ -1252,11 +1260,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (trocoSpan) {
       if (pago <= 0) {
-        trocoSpan.textContent = "â€”";
+        trocoSpan.textContent = "—";
         trocoSpan.className = "";
       } else if (troco < 0) {
         trocoSpan.textContent =
-          "Insuficiente (âˆ’MT " + Math.abs(troco).toFixed(2).replace(".", ",") + ")";
+          "Insuficiente (−MT " + Math.abs(troco).toFixed(2).replace(".", ",") + ")";
         trocoSpan.className = "negativo fs-5 fw-bold";
       } else {
         trocoSpan.textContent = "MT " + troco.toFixed(2).replace(".", ",");
@@ -1277,9 +1285,9 @@ document.addEventListener("DOMContentLoaded", function () {
     calcularTotais();
   });
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      FINALIZAR VENDA
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   const formFinalizar = document.getElementById("formFinalizarVenda");
   const btnConfirmar  = document.getElementById("btnConfirmarVenda");
 
@@ -1337,16 +1345,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
     } catch (err) {
       console.error(err);
-      toast("Erro de comunicaÃ§Ã£o.", "error");
+      toast("Erro de comunicação.", "error");
     } finally {
       btnConfirmar.disabled = false;
       btnConfirmar.innerHTML = "Confirmar Venda";
     }
   });
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      REMOVER PRODUTO
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   document.querySelectorAll(".btn-remover").forEach(btn => {
     btn.addEventListener("click", function () {
       document.getElementById("codigoProdutoRemover").value = this.dataset.codigo;
@@ -1409,10 +1417,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     } catch (err) {
       console.error(err);
-      toast("Erro de comunicaÃ§Ã£o.", "error");
+      toast("Erro de comunicação.", "error");
     } finally {
       btnRem.disabled = false;
-      btnRem.innerHTML = "Confirmar RemoÃ§Ã£o";
+      btnRem.innerHTML = "Confirmar Remoção";
     }
   });
 
@@ -1423,9 +1431,9 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      CLIENTES
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   const inputBuscar  = document.getElementById("buscar_cliente_input");
   const resultadoBox = document.getElementById("resultado_busca_cliente");
 
@@ -1471,9 +1479,9 @@ document.addEventListener("DOMContentLoaded", function () {
     if (e.key === "Enter") executarBuscaCliente();
   });
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      DEFINIR CLIENTE
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   async function definirCliente(id, nome) {
     try {
       const data = await fetchJSON("ajax/set_cliente.php", {
@@ -1494,13 +1502,13 @@ document.addEventListener("DOMContentLoaded", function () {
       return true;
 
     } catch (err) {
-      toast("Erro conexÃ£o", "error");
+      toast("Erro conexão", "error");
     }
   }
 
-  /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  /* ─────────────────────────────────────────
      HELPERS
-  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  ───────────────────────────────────────── */
   // POS_CADASTRO_CLIENTE_LOCAL
   const formCadastrarCliente = document.getElementById("formCadastrarCliente");
   const btnSalvarCliente = document.getElementById("btnSalvarCliente");

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/BackofficeApiClient.php';
+require_once __DIR__ . '/ClienteService.php';
 
 class SyncService
 {
@@ -480,7 +481,17 @@ class SyncService
 
     public static function syncClientes(): array
     {
-        return (new self())->sincronizarPendentes();
+        // Primeiro prepara os clientes locais que ainda não
+        // possuem confirmação de sincronização no histórico.
+        $preparacao = (new \Services\ClienteService())
+            ->prepararClientesParaSincronizacao();
+
+        // Depois envia as operações pendentes ao Back Office.
+        $resultado = (new self())->sincronizarPendentes();
+
+        $resultado['preparacao_clientes'] = $preparacao;
+
+        return $resultado;
     }
 
     public static function syncCaixa(): array

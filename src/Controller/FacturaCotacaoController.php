@@ -1,8 +1,10 @@
 <?php
-// /src/Controller/FacturaCotacaoController.php
+declare(strict_types=1);
 
-class FacturaCotacaoController {
-    public function gerar() {
-        include '../src/View/factura_cotacao.view.php';
+class FacturaCotacaoController
+{
+    public function gerar(): void
+    {
+        require __DIR__ . '/../View/factura_cotacao.view.php';
     }
 }

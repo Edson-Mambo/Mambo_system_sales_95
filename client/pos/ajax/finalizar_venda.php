@@ -204,6 +204,8 @@ try {
     responder([
         'success' => true,
         'venda_id' => $result['venda_id'] ?? null,
+        'codigo_venda' => $result['codigo_venda'] ?? null,
+        'data_hora_venda' => $result['data_hora_venda'] ?? null,
         'uuid' => $result['uuid'] ?? null,
         'subtotal' => $result['subtotal'] ?? 0,
         'desconto' => $result['desconto'] ?? 0,

@@ -1,0 +1,19 @@
+========== PRÉ-VALIDAÇÃO IMEDIATA ==========
+Vendas MySQL a eliminar: 229
+Itens MySQL a eliminar: 248
+Facturas MySQL a eliminar: 12
+Cotações MySQL a eliminar: 11
+Vendas SQLite a eliminar: 8
+Itens SQLite a eliminar: 15
+Autorizações MySQL a preservar: 0
+Vendas preservadas em cada base: 2
+========== INÍCIO DAS TRANSACÇÕES ==========
+========== CONFIRMAÇÃO DAS TRANSACÇÕES ==========
+Transacção MySQL confirmada.
+Transacção SQLite confirmada.
+========== VALIDAÇÃO FINAL ==========
+Fila de sincronização removida: 23 registos.
+Stock, movimentos, caixa, clientes, produtos e sequências não foram apagados.
+PDFs originais não foram apagados.
+Estado final: LIMPEZA CONCLUÍDA E VALIDADA
+Data: 2027-01-02 09:20:49

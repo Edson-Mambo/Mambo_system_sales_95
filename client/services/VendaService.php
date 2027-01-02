@@ -484,6 +484,7 @@ class VendaService
                 'success' => true,
                 'venda_id' => $vendaId,
                 'codigo_venda' => $codigoVenda,
+                'data_hora_venda' => $dataHoraVenda,
                 'uuid' => $uuidVenda,
                 'valor_recebido' => $valorPago,
                 'subtotal' => $subtotal,

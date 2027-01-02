@@ -104,6 +104,43 @@ async function confirmarPagamento() {
             return;
         }
 
+        if (data.venda_id) {
+            const linkFactura = document.querySelector("#linkFacturaVenda");
+            const linkCotacao = document.querySelector("#linkCotacaoVenda");
+
+            if (linkFactura) {
+                linkFactura.href =
+                    "../../public/factura_cotacao.php?tipo=factura&venda_id=" +
+                    encodeURIComponent(data.venda_id);
+            }
+
+            if (linkCotacao) {
+                linkCotacao.href =
+                    "../../public/cotacao.php?modo=venda&venda_id=" +
+                    encodeURIComponent(data.venda_id);
+            }
+        }
+
+        if (data.codigo_venda) {
+            const codigoEl = document.querySelector("#metaCodigoVenda strong");
+            if (codigoEl) {
+                codigoEl.textContent = data.codigo_venda;
+            }
+        }
+
+        if (data.data_hora_venda) {
+            const partes = data.data_hora_venda.match(
+                /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/
+            );
+
+            const dataEl = document.getElementById("metaDataVenda");
+
+            if (partes && dataEl) {
+                dataEl.textContent =
+                    "🕐 " + partes[3] + "/" + partes[2] + "/" +
+                    partes[1] + " " + partes[4] + ":" + partes[5];
+            }
+        }
         alert("Pagamento realizado com sucesso!");
 
         // 🔥 limpar carrinho global

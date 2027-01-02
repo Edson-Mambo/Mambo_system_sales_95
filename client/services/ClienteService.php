@@ -2,6 +2,8 @@
 
 namespace Services;
 
+require_once __DIR__ . '/../../helpers/uuid.php';
+
 use PDO;
 use Throwable;
 
@@ -217,6 +219,51 @@ class ClienteService
     /**
      * Formato compatÃ­vel com o ecrÃ£ de vendas.
      */
+    /**
+     * Prepara todos os clientes locais activos para sincronização.
+     *
+     * Reutiliza enfileirarCliente(), preservando o UUID do cliente
+     * e evitando recriar operações já confirmadas no servidor.
+     */
+    public function prepararClientesParaSincronizacao(): array
+    {
+        return $this->executarTransacao(function (): array {
+            $stmt = $this->pdo->query("
+                SELECT
+                    id,
+                    uuid,
+                    nome,
+                    contacto,
+                    email,
+                    nif,
+                    endereco,
+                    created_at,
+                    updated_at,
+                    deleted_at
+                FROM clientes
+                WHERE deleted_at IS NULL
+                ORDER BY id ASC
+            ");
+
+            $clientes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $resumo = [
+                'total' => count($clientes),
+                'preparados' => 0,
+                'ignorados' => 0
+            ];
+
+            foreach ($clientes as $cliente) {
+                if ($this->enfileirarCliente($cliente)) {
+                    $resumo['preparados']++;
+                } else {
+                    $resumo['ignorados']++;
+                }
+            }
+
+            return $resumo;
+        });
+    }
     public function buscar(string $termo = ''): array
     {
         try {
