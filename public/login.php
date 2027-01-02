@@ -18,7 +18,12 @@ if (isset($_POST['login'])) {
         $stmt->execute([$email]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if ($user && password_verify($senha, $user['senha'])) {
+        if (
+            $user &&
+            (int)($user['ativo'] ?? 0) === 1 &&
+            empty($user['deleted_at']) &&
+            password_verify($senha, $user['senha'])
+        ) {
 
             session_regenerate_id(true);
 
