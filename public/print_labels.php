@@ -1,189 +1,263 @@
 <?php
+declare(strict_types=1);
+
+date_default_timezone_set('Africa/Maputo');
 
 require_once __DIR__ . '/../config/database.php';
+
 $pdo = Database::conectar();
 
-$id = $_GET['id'] ?? 0;
-$qtd = min(40, intval($_GET['qtd'] ?? 1));
+$id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+$qtd = filter_input(INPUT_GET, 'qtd', FILTER_VALIDATE_INT);
+
+$id = $id ?: 0;
+$qtd = max(1, min(40, $qtd ?: 1));
+
+if ($id <= 0) {
+    http_response_code(400);
+    die('Identificador de produto inválido.');
+}
 
 $stmt = $pdo->prepare("
-    SELECT p.*, c.nome AS categoria_nome
+    SELECT
+        p.id,
+        p.nome,
+        p.preco,
+        p.codigo_barra,
+        p.ativo,
+        p.deleted_at,
+        c.nome AS categoria_nome
     FROM produtos p
     LEFT JOIN categorias c ON c.id = p.categoria_id
     WHERE p.id = ?
+      AND p.ativo = 1
+      AND p.deleted_at IS NULL
+    LIMIT 1
 ");
 
 $stmt->execute([$id]);
 $produto = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$produto) {
-    die("Produto não encontrado");
+    http_response_code(404);
+    die('Produto não encontrado ou inactivo.');
 }
+
+$esc = static function ($valor): string {
+    return htmlspecialchars(
+        (string)($valor ?? ''),
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        'UTF-8'
+    );
+};
 
 $dataHoje = date('d/m/Y');
 $semanaAno = date('W');
+$preco = number_format((float)$produto['preco'], 2, ',', '.');
+$nomeEmpresa = 'MAMBO SYSTEM';
 ?>
 
 <!DOCTYPE html>
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
-<title>Labels </title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiqueta - <?= $esc($produto['nome']) ?></title>
+
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
 <style>
-
-/* =========================
-   BASE A4 ERP
-========================= */
 @page {
     size: A4;
     margin: 8mm;
 }
 
-body {
+* {
+    box-sizing: border-box;
+}
+
+html, body {
     margin: 0;
     padding: 0;
-    font-family: Arial, sans-serif;
+    font-family: "Arial", "Helvetica", sans-serif;
+    color: #171717;
     background: #fff;
 }
 
-/* GRID ERP */
 .wrap {
     display: grid;
     grid-template-columns: repeat(3, 65mm);
+    grid-auto-rows: 52mm;
     gap: 6mm;
     justify-content: center;
+    align-content: start;
 }
 
-/* =========================
-   LABEL PRINCIPAL
-========================= */
 .label {
+    position: relative;
     width: 65mm;
     height: 52mm;
-
-    border: 1px solid #e0e0e0;
-    border-radius: 6px;
-
-    padding: 3.5mm;
-    box-sizing: border-box;
+    padding: 2.7mm;
+    border: 1.2px solid #222;
+    outline: 0.5px solid #777;
+    outline-offset: -2.1mm;
+    background: #fff;
 
     display: flex;
     flex-direction: column;
     justify-content: space-between;
 
-    background: #fff;
+    overflow: hidden;
+    page-break-inside: avoid;
+    break-inside: avoid;
 }
 
-/* =========================
-   TOP
-========================= */
-.top {
+/* CABEÇALHO */
+.header {
     display: flex;
     justify-content: space-between;
-    border-bottom: 1px solid #eee;
-    padding-bottom: 2px;
+    align-items: center;
+    gap: 2mm;
+    padding: 0 0 1.5mm;
+    border-bottom: 1px solid #333;
 }
 
 .company {
-    font-size: 7pt;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    color: #222;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 8.5pt;
+    font-weight: bold;
+    letter-spacing: 1.1px;
+    white-space: nowrap;
 }
 
 .category {
-    font-size: 7pt;
-    color: #777;
+    max-width: 27mm;
+    font-family: Arial, sans-serif;
+    font-size: 6pt;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    text-align: right;
+    color: #444;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
-/* =========================
-   NAME
-========================= */
+/* NOME DO PRODUTO */
+.identification {
+    text-align: center;
+    padding: 1mm 1mm 0;
+}
+
 .product-name {
-    font-size: 10pt;
-    font-weight: 700;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 11pt;
+    font-weight: bold;
+    line-height: 1.12;
     text-transform: uppercase;
-    line-height: 1.1;
+    text-align: center;
 
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-
-    margin-top: 2px;
+    overflow-wrap: anywhere;
 }
 
-/* =========================
-   PRICE
-========================= */
-.price-box {
+/* PREÇO */
+.price-area {
     text-align: center;
-    margin-top: 2px;
+    border: 1px double #222;
+    padding: 1mm 1mm 0.8mm;
+    margin: 0.5mm 2mm;
+    background: #fff;
 }
 
-.currency {
-    font-size: 7pt;
-    color: #777;
+.price-label {
+    font-family: Arial, sans-serif;
+    font-size: 6pt;
+    font-weight: bold;
+    letter-spacing: 1.8px;
+    color: #444;
 }
 
 .price {
-    font-size: 20pt;
-    font-weight: 900;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 22pt;
+    font-weight: bold;
+    line-height: 1.05;
+    letter-spacing: -0.6px;
     color: #000;
-    line-height: 1;
 }
 
-/* =========================
-   BARCODE
-========================= */
-.barcode-section {
+.currency {
+    font-family: Arial, sans-serif;
+    font-size: 7pt;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+}
+
+/* CÓDIGO DE BARRAS */
+.barcode-area {
     text-align: center;
-    margin-top: auto;
+    padding: 0 2mm;
 }
 
 .barcode {
+    display: block;
     width: 100%;
-    height: 24px;
+    height: 19px;
 }
 
-.sku {
-    font-size: 7pt;
-    color: #444;
-    margin-top: 1px;
-    letter-spacing: 0.5px;
+.barcode-number {
+    font-family: "Courier New", monospace;
+    font-size: 7.5pt;
+    font-weight: bold;
+    letter-spacing: 1.3px;
+    margin-top: 0.5mm;
 }
 
-/* =========================
-   FOOTER (SEMANA + DATA DENTRO)
-========================= */
-.footer-meta {
+/* RODAPÉ */
+.footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
-
-    font-size: 6.5pt;
-    color: #888;
-
-    border-top: 1px dashed #ddd;
-    padding-top: 2px;
-    margin-top: 2px;
+    border-top: 1px solid #333;
+    padding-top: 1mm;
+    font-family: Arial, sans-serif;
+    font-size: 5.8pt;
+    font-weight: bold;
+    letter-spacing: 0.3px;
+    color: #444;
 }
 
-/* =========================
-   PRINT
-========================= */
+@media screen {
+    body {
+        padding: 8mm;
+        background: #e9e9e9;
+    }
+
+    .label {
+        box-shadow: 0 2px 7px rgba(0,0,0,0.16);
+    }
+}
+
 @media print {
+    html, body {
+        width: 100%;
+        background: #fff;
+    }
+
     body {
         padding: 0;
     }
 
     .label {
-        page-break-inside: avoid;
+        box-shadow: none;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
     }
 }
-
 </style>
 </head>
 
@@ -193,78 +267,67 @@ body {
 
 <?php for ($i = 0; $i < $qtd; $i++): ?>
 
-<div class="label">
+    <div class="label">
 
-    <!-- TOP -->
-    <div class="top">
-        <div class="company">MAMBO SYSTEM</div>
-        <div class="category">
-            <?= htmlspecialchars($produto['categoria_nome'] ?? 'Sem categoria') ?>
+        <div class="header">
+            <div class="company"><?= $esc($nomeEmpresa) ?></div>
+            <div class="category">
+                <?= $esc($produto['categoria_nome'] ?? 'Sem categoria') ?>
+            </div>
         </div>
-    </div>
 
-    <!-- NAME -->
-    <div class="product-name">
-        <?= htmlspecialchars($produto['nome']) ?>
-    </div>
-
-    <!-- PRICE -->
-    <div class="price-box">
-        <div class="currency">MZN</div>
-        <div class="price">
-            <?= number_format($produto['preco'], 2, ',', '.') ?>
+        <div class="identification">
+            <div class="product-name">
+                <?= $esc($produto['nome']) ?>
+            </div>
         </div>
-    </div>
 
-    <!-- BARCODE -->
-    <div class="barcode-section">
-        <svg class="barcode"
-             jsbarcode-format="CODE128"
-             jsbarcode-value="<?= htmlspecialchars($produto['codigo_barra']) ?>"
-             jsbarcode-displayValue="false">
-        </svg>
-
-        <div class="sku">
-            <?= htmlspecialchars($produto['codigo_barra']) ?>
+        <div class="price-area">
+            <div class="price-label">PREÇO</div>
+            <div class="price"><?= $esc($preco) ?></div>
+            <div class="currency">MZN</div>
         </div>
-    </div>
 
-    <!-- FOOTER CORRIGIDO -->
-    <div class="footer-meta">
-        <span>Semana <?= $semanaAno ?></span>
-        <span><?= $dataHoje ?></span>
-    </div>
+        <div class="barcode-area">
+            <?php if (!empty($produto['codigo_barra'])): ?>
+                <svg class="barcode"
+                     jsbarcode-format="CODE128"
+                     jsbarcode-value="<?= $esc($produto['codigo_barra']) ?>"
+                     jsbarcode-displayValue="false"
+                     jsbarcode-margin="0"
+                     jsbarcode-height="32">
+                </svg>
 
-</div>
+                <div class="barcode-number">
+                    <?= $esc($produto['codigo_barra']) ?>
+                </div>
+            <?php else: ?>
+                <div class="barcode-number">SEM CÓDIGO DE BARRAS</div>
+            <?php endif; ?>
+        </div>
+
+        <div class="footer">
+            <span>MAMBO SYSTEM 95</span>
+            <span><?= $esc($dataHoje) ?></span>
+        </div>
+
+    </div>
 
 <?php endfor; ?>
 
 </div>
 
 <script>
-window.onload = function () {
-    JsBarcode(".barcode").init();
+window.addEventListener('load', function () {
+    if (typeof JsBarcode !== 'undefined') {
+        JsBarcode('.barcode').init();
+    }
 
-    setTimeout(() => {
+    setTimeout(function () {
         window.print();
-    }, 300);
-};
+    }, 500);
+});
 </script>
-<script>
-function loadAlerts() {
-    fetch('/api/alerts.php')
-        .then(r => r.json())
-        .then(data => {
-            console.log(data);
 
-            // aqui atualizas UI (badge, modal, toast)
-        });
-}
-
-// cada 10 segundos
-setInterval(loadAlerts, 10000);
-
-loadAlerts();
-</script>
 </body>
 </html>

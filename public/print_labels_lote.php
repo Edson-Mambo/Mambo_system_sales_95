@@ -5,60 +5,130 @@ require_once __DIR__ . '/../config/database.php';
 $pdo = Database::conectar();
 
 /* =========================
-   RECEBER SKUS
+   RECEBER E PROCESSAR ENTRADAS
 ========================= */
-$skus = trim($_GET['skus'] ?? '');
 
-if (empty($skus)) {
-    die("Nenhum SKU informado.");
+$entrada = trim((string)($_GET['skus'] ?? ''));
+
+if ($entrada === '') {
+    die("Nenhum produto informado.");
 }
 
-/* =========================
-   PROCESSAR LISTA
-========================= */
-$lista = array_filter(array_map('trim', explode(',', $skus)));
+$lista = preg_split('/[,;\r\n]+/', $entrada);
+$lista = array_values(array_filter(array_map('trim', $lista)));
 
-if (empty($lista)) {
-    die("Nenhum SKU válido.");
+if (!$lista) {
+    die("Nenhum produto válido.");
 }
 
-/* =========================
-   CONTAGEM
-========================= */
-$contagem = array_count_values($lista);
-
-$placeholders = implode(',', array_fill(0, count($contagem), '?'));
-
-$stmt = $pdo->prepare("
-    SELECT 
-        p.id,
-        p.nome,
-        p.preco,
-        p.codigo_barra,
-        c.nome AS categoria_nome
-    FROM produtos p
-    LEFT JOIN categorias c ON c.id = p.categoria_id
-    WHERE p.codigo_barra IN ($placeholders)
-");
-
-$stmt->execute(array_keys($contagem));
-$produtos = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-if (!$produtos) {
-    die("Nenhum produto encontrado.");
-}
-
-/* =========================
-   EXPANDIR LABELS
-========================= */
 $labels = [];
+$ambiguidades = [];
+$naoEncontrados = [];
 
-foreach ($produtos as $produto) {
-    $qtd = $contagem[$produto['codigo_barra']] ?? 1;
+foreach ($lista as $termo) {
 
-    for ($i = 0; $i < $qtd; $i++) {
-        $labels[] = $produto;
+    // 1. Código de barras exacto.
+    $stmt = $pdo->prepare("
+        SELECT p.id, p.nome, p.preco, p.codigo_barra,
+               c.nome AS categoria_nome
+        FROM produtos p
+        LEFT JOIN categorias c ON c.id = p.categoria_id
+        WHERE p.ativo = 1
+          AND p.deleted_at IS NULL
+          AND p.codigo_barra = ?
+        LIMIT 2
+    ");
+    $stmt->execute([$termo]);
+    $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // 2. Nome exacto.
+    if (!$resultados) {
+        $stmt = $pdo->prepare("
+            SELECT p.id, p.nome, p.preco, p.codigo_barra,
+                   c.nome AS categoria_nome
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE p.ativo = 1
+              AND p.deleted_at IS NULL
+              AND LOWER(TRIM(p.nome)) = LOWER(TRIM(?))
+            ORDER BY p.nome
+            LIMIT 20
+        ");
+        $stmt->execute([$termo]);
+        $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    // 3. Nome parcial.
+    if (!$resultados) {
+        $stmt = $pdo->prepare("
+            SELECT p.id, p.nome, p.preco, p.codigo_barra,
+                   c.nome AS categoria_nome
+            FROM produtos p
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE p.ativo = 1
+              AND p.deleted_at IS NULL
+              AND p.nome LIKE ?
+            ORDER BY p.nome
+            LIMIT 20
+        ");
+        $stmt->execute(['%' . $termo . '%']);
+        $resultados = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    if (count($resultados) === 0) {
+        $naoEncontrados[] = $termo;
+        continue;
+    }
+
+    if (count($resultados) > 1) {
+        $ambiguidades[$termo] = $resultados;
+        continue;
+    }
+
+    $labels[] = $resultados[0];
+}
+
+if ($ambiguidades || $naoEncontrados) {
+    echo '<!DOCTYPE html><html lang="pt"><head><meta charset="UTF-8">';
+    echo '<title>Verificar produtos</title></head><body>';
+    echo '<h2>Não foi possível iniciar a impressão</h2>';
+
+    foreach ($ambiguidades as $termo => $produtos) {
+        echo '<h3>Pesquisa ambígua: ' .
+            htmlspecialchars($termo, ENT_QUOTES, 'UTF-8') . '</h3>';
+        echo '<ul>';
+
+        foreach ($produtos as $produto) {
+            echo '<li>' .
+                htmlspecialchars($produto['nome'], ENT_QUOTES, 'UTF-8') .
+                ' — Código: ' .
+                htmlspecialchars($produto['codigo_barra'], ENT_QUOTES, 'UTF-8') .
+                ' — ' .
+                number_format((float)$produto['preco'], 2, ',', '.') .
+                ' MT</li>';
+        }
+
+        echo '</ul>';
+    }
+
+    if ($naoEncontrados) {
+        echo '<h3>Produtos não encontrados</h3><ul>';
+
+        foreach ($naoEncontrados as $termo) {
+            echo '<li>' . htmlspecialchars($termo, ENT_QUOTES, 'UTF-8') . '</li>';
+        }
+
+        echo '</ul>';
+    }
+
+    echo '<p>Corrija as entradas e tente novamente. Nenhuma etiqueta foi impressa.</p>';
+    echo '<button onclick="history.back()">Voltar</button>';
+    echo '</body></html>';
+    exit;
+}
+
+if (!$labels) {
+    die("Nenhum produto válido para impressão.");
 }
 
 $dataHoje = date('d/m/Y');

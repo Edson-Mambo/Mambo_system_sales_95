@@ -344,7 +344,11 @@ textarea.form-control {
             </button>
         </div>
 
-        <div id="produtoInfo" class="result-box"></div>
+                <div id="sugestoesProduto"
+             class="result-box"
+             style="display:none; margin-top:8px;">
+        </div>
+<div id="produtoInfo" class="result-box"></div>
     </section>
 
     <!-- OPERACOES DE IMPRESSAO -->
@@ -399,52 +403,150 @@ textarea.form-control {
 
 <script>
 let produtoAtual = null;
+let temporizadorPesquisa = null;
+let ultimaPesquisa = '';
 
-/* =========================
-   BUSCAR PRODUTO
-========================= */
+function escaparHTML(valor) {
+    return String(valor ?? '').replace(/[&<>"']/g, function (c) {
+        return {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        }[c];
+    });
+}
+
+function mostrarSugestoes(produtos) {
+    const caixa = document.getElementById('sugestoesProduto');
+
+    if (!produtos || produtos.length === 0) {
+        caixa.style.display = 'none';
+        caixa.innerHTML = '';
+        return;
+    }
+
+    caixa.innerHTML = produtos.map(p => `
+        <div class="sugestao-produto"
+             data-id="${Number(p.id)}"
+             style="padding:12px; border-bottom:1px solid #ddd;
+                    cursor:pointer; background:#fff;">
+            <strong>${escaparHTML(p.nome)}</strong><br>
+            <small>
+                Código: ${escaparHTML(p.codigo_barra)}
+                | Preço: ${escaparHTML(p.preco)} MT
+            </small>
+        </div>
+    `).join('');
+
+    caixa.style.display = 'block';
+
+    caixa.querySelectorAll('.sugestao-produto').forEach((item, index) => {
+        item.addEventListener('click', () => {
+            selecionarProduto(produtos[index]);
+        });
+    });
+}
+
+function selecionarProduto(produto) {
+    produtoAtual = produto;
+
+    document.getElementById('sku').value = produto.nome;
+
+    const caixa = document.getElementById('produtoInfo');
+
+    caixa.innerHTML = `
+        <strong>${escaparHTML(produto.nome)}</strong><br>
+        Preço: ${escaparHTML(produto.preco)} MT<br>
+        Categoria: ${escaparHTML(produto.categoria_nome || 'Sem categoria')}<br>
+        Código: ${escaparHTML(produto.codigo_barra)}
+    `;
+
+    caixa.style.display = 'block';
+    document.getElementById('sugestoesProduto').style.display = 'none';
+}
+
+async function sugerirProdutos() {
+    const termo = document.getElementById('sku').value.trim();
+
+    produtoAtual = null;
+    document.getElementById('produtoInfo').style.display = 'none';
+
+    if (termo.length < 2) {
+        mostrarSugestoes([]);
+        return;
+    }
+
+    ultimaPesquisa = termo;
+
+    try {
+        const resposta = await fetch(
+            'api_get_product_by_sku.php? suggest=1'.replace('? ', '?') +
+            '&sku=' + encodeURIComponent(termo)
+        );
+
+        if (!resposta.ok) throw new Error('Erro na pesquisa');
+
+        const produtos = await resposta.json();
+
+        if (document.getElementById('sku').value.trim() === ultimaPesquisa) {
+            mostrarSugestoes(produtos);
+        }
+
+    } catch (erro) {
+        console.error(erro);
+    }
+}
+
 async function buscarProduto() {
+    const termo = document.getElementById('sku').value.trim();
 
-    const sku = document.getElementById('sku').value.trim();
-
-    if (!sku) {
-        alert("Digite um SKU ou código de barras.");
+    if (termo.length < 2) {
+        alert('Introduza pelo menos duas letras ou números.');
         return;
     }
 
     try {
-        const res = await fetch(
-            'api_get_product_by_sku.php?sku=' + encodeURIComponent(sku)
+        const resposta = await fetch(
+            'api_get_product_by_sku.php?sku=' + encodeURIComponent(termo)
         );
 
-        if (!res.ok) {
-            throw new Error("Erro ao consultar o produto.");
-        }
+        if (!resposta.ok) throw new Error('Erro ao consultar produto.');
 
-        const data = await res.json();
+        const produto = await resposta.json();
 
-        if (!data.id) {
-            produtoAtual = null;
-            document.getElementById('produtoInfo').style.display = 'none';
-            alert("Produto não encontrado.");
+        if (produto && produto.ambiguous) {
+            mostrarSugestoes(produto.matches);
+            alert('Foram encontrados vários produtos. Seleccione o produto correcto na lista.');
             return;
         }
 
-        produtoAtual = data;
+        if (!produto || !produto.id) {
+            produtoAtual = null;
+            document.getElementById('produtoInfo').style.display = 'none';
+            alert('Produto não encontrado.');
+            return;
+        }
 
-        document.getElementById('produtoInfo').style.display = 'block';
-        document.getElementById('produtoInfo').innerHTML = `
-            <strong>${data.nome}</strong><br>
-            Preço: ${data.preco} MT<br>
-            Categoria: ${data.categoria_nome}<br>
-            Código: ${data.codigo_barra}
-        `;
+        selecionarProduto(produto);
 
     } catch (erro) {
         console.error(erro);
-        alert("Não foi possível pesquisar o produto. Verifique a ligação e tente novamente.");
+        alert('Não foi possível pesquisar o produto.');
     }
 }
+
+document.getElementById('sku').addEventListener('input', function () {
+    clearTimeout(temporizadorPesquisa);
+    temporizadorPesquisa = setTimeout(sugerirProdutos, 250);
+});
+
+document.getElementById('sku').addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+        mostrarSugestoes([]);
+    }
+});
 
 /* =========================
    LABEL INDIVIDUAL
