@@ -7,6 +7,126 @@ require_once __DIR__ . '/../middleware/auth.php';
 $pdo = Database::conectar();
 
 requireRole(['admin']);
+/* =========================================
+   GRAVAR CONFIGURACOES DA EMPRESA
+========================================= */
+$mensagemSistema = '';
+$tipoMensagemSistema = 'success';
+
+if (empty($_SESSION['csrf_config_empresa'])) {
+    $_SESSION['csrf_config_empresa'] = bin2hex(random_bytes(32));
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+        $csrfRecebido = $_POST['csrf_token'] ?? '';
+
+        if (
+            !is_string($csrfRecebido) ||
+            !hash_equals($_SESSION['csrf_config_empresa'], $csrfRecebido)
+        ) {
+            throw new RuntimeException('Sessão do formulário inválida. Actualize a página.');
+        }
+
+        $stmtAtual = $pdo->query(
+            "SELECT id FROM configuracoes_empresa ORDER BY id ASC LIMIT 1"
+        );
+        $idConfig = $stmtAtual->fetchColumn();
+
+        if (!$idConfig) {
+            throw new RuntimeException('Configuração da empresa não encontrada.');
+        }
+
+        $campos = [
+            'nome_empresa',
+            'telefone',
+            'email_empresa',
+            'nuit_empresa',
+            'provincia',
+            'cidade',
+            'bairro',
+            'rua_avenida',
+            'nome_impressora',
+            'mensagem_rodape',
+            'mensagem_email',
+            'smtp_host',
+            'smtp_email'
+        ];
+
+        $dados = [];
+
+        foreach ($campos as $campo) {
+            $valor = $_POST[$campo] ?? '';
+            if (!is_string($valor)) {
+                throw new RuntimeException('Valor inválido no formulário.');
+            }
+            $dados[$campo] = trim($valor);
+        }
+
+        if (
+            $dados['email_empresa'] !== '' &&
+            !filter_var($dados['email_empresa'], FILTER_VALIDATE_EMAIL)
+        ) {
+            throw new RuntimeException('O email da empresa não é válido.');
+        }
+
+        if (
+            $dados['smtp_email'] !== '' &&
+            !filter_var($dados['smtp_email'], FILTER_VALIDATE_EMAIL)
+        ) {
+            throw new RuntimeException('O email de autenticação SMTP não é válido.');
+        }
+
+        $portaTexto = trim((string)($_POST['smtp_port'] ?? ''));
+
+        if ($portaTexto !== '' && (
+            !ctype_digit($portaTexto) ||
+            (int)$portaTexto < 1 ||
+            (int)$portaTexto > 65535
+        )) {
+            throw new RuntimeException('A porta SMTP deve estar entre 1 e 65535.');
+        }
+
+        $dados['smtp_port'] = $portaTexto === '' ? null : (int)$portaTexto;
+
+        $atribuicoes = [];
+        foreach (array_keys($dados) as $campo) {
+            $atribuicoes[] = "`{$campo}` = :{$campo}";
+        }
+
+        $senhaNova = trim((string)($_POST['smtp_senha'] ?? ''));
+
+        if ($senhaNova !== '') {
+            $atribuicoes[] = "`smtp_senha` = :smtp_senha";
+            $dados['smtp_senha'] = $senhaNova;
+        }
+
+        $dados['id_config'] = (int)$idConfig;
+
+        $sql = "UPDATE configuracoes_empresa SET "
+             . implode(', ', $atribuicoes)
+             . " WHERE id = :id_config";
+
+        $stmtGuardar = $pdo->prepare($sql);
+        $stmtGuardar->execute($dados);
+
+        $_SESSION['csrf_config_empresa'] = bin2hex(random_bytes(32));
+
+        $mensagemSistema = 'Configurações guardadas com sucesso.';
+        $configAtualizada = $pdo->prepare(
+            "SELECT * FROM configuracoes_empresa WHERE id = ? LIMIT 1"
+        );
+        $configAtualizada->execute([(int)$idConfig]);
+        $config = $configAtualizada->fetch(PDO::FETCH_ASSOC);
+
+    } catch (Throwable $e) {
+        $tipoMensagemSistema = 'danger';
+        $mensagemSistema = $e instanceof RuntimeException
+            ? $e->getMessage()
+            : 'Não foi possível guardar as configurações. Verifique os dados e tente novamente.';
+    }
+}
+
 
 /* =========================
    CONFIG
@@ -90,8 +210,15 @@ body{
     <!-- CARD -->
     <div class="card erp-card">
         <div class="card-body">
+            <?php if ($mensagemSistema !== ''): ?>
+                <div class="alert alert-<?= htmlspecialchars($tipoMensagemSistema, ENT_QUOTES, 'UTF-8') ?>">
+                    <?= htmlspecialchars($mensagemSistema, ENT_QUOTES, 'UTF-8') ?>
+                </div>
+            <?php endif; ?>
 
             <form method="POST" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token"
+                       value="<?= htmlspecialchars($_SESSION['csrf_config_empresa'], ENT_QUOTES, 'UTF-8') ?>">
 
                 <!-- TABS -->
                 <ul class="nav nav-tabs mb-3">
@@ -127,23 +254,23 @@ body{
 
                     <!-- EMPRESA -->
                     <div class="tab-pane fade show active" id="empresa">
-                        <input class="form-control mb-2" name="nome_empresa" placeholder="Nome empresa" value="<?= $config['nome_empresa'] ?? '' ?>">
-                        <input class="form-control mb-2" name="telefone" placeholder="Telefone" value="<?= $config['telefone'] ?? '' ?>">
-                        <input class="form-control mb-2" name="email_empresa" placeholder="Email" value="<?= $config['email_empresa'] ?? '' ?>">
-                        <input class="form-control mb-2" name="nuit_empresa" placeholder="NUIT" value="<?= $config['nuit_empresa'] ?? '' ?>">
+                        <input class="form-control mb-2" name="nome_empresa" placeholder="Nome empresa" value="<?= htmlspecialchars((string)($config['nome_empresa'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="telefone" placeholder="Telefone" value="<?= htmlspecialchars((string)($config['telefone'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="email_empresa" placeholder="Email" value="<?= htmlspecialchars((string)($config['email_empresa'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="nuit_empresa" placeholder="NUIT" value="<?= htmlspecialchars((string)($config['nuit_empresa'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                     </div>
 
                     <!-- ENDEREÇO -->
                     <div class="tab-pane fade" id="endereco">
-                        <input class="form-control mb-2" name="provincia" placeholder="Província" value="<?= $config['provincia'] ?? '' ?>">
-                        <input class="form-control mb-2" name="cidade" placeholder="Cidade" value="<?= $config['cidade'] ?? '' ?>">
-                        <input class="form-control mb-2" name="bairro" placeholder="Bairro" value="<?= $config['bairro'] ?? '' ?>">
-                        <input class="form-control mb-2" name="rua_avenida" placeholder="Rua/Avenida" value="<?= $config['rua_avenida'] ?? '' ?>">
+                        <input class="form-control mb-2" name="provincia" placeholder="Província" value="<?= htmlspecialchars((string)($config['provincia'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="cidade" placeholder="Cidade" value="<?= htmlspecialchars((string)($config['cidade'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="bairro" placeholder="Bairro" value="<?= htmlspecialchars((string)($config['bairro'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="rua_avenida" placeholder="Rua/Avenida" value="<?= htmlspecialchars((string)($config['rua_avenida'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                     </div>
 
                     <!-- IMPRESSÃO -->
                     <div class="tab-pane fade" id="impressao">
-                        <input class="form-control mb-2" name="nome_impressora" placeholder="Impressora" value="<?= $config['nome_impressora'] ?? '' ?>">
+                        <input class="form-control mb-2" name="nome_impressora" placeholder="Impressora" value="<?= htmlspecialchars((string)($config['nome_impressora'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         <textarea class="form-control" name="mensagem_rodape" placeholder="Mensagem rodapé"><?= $config['mensagem_rodape'] ?? '' ?></textarea>
                     </div>
 
@@ -154,10 +281,10 @@ body{
 
                     <!-- SMTP -->
                     <div class="tab-pane fade" id="smtp">
-                        <input class="form-control mb-2" name="smtp_host" placeholder="Host" value="<?= $config['smtp_host'] ?? '' ?>">
-                        <input class="form-control mb-2" name="smtp_port" placeholder="Porta" value="<?= $config['smtp_port'] ?? '' ?>">
-                        <input class="form-control mb-2" name="smtp_email" placeholder="Email" value="<?= $config['smtp_email'] ?? '' ?>">
-                        <input class="form-control mb-2" name="smtp_senha" placeholder="Senha" value="<?= $config['smtp_senha'] ?? '' ?>">
+                        <input class="form-control mb-2" name="smtp_host" placeholder="Host" value="<?= htmlspecialchars((string)($config['smtp_host'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="smtp_port" placeholder="Porta" value="<?= htmlspecialchars((string)($config['smtp_port'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input class="form-control mb-2" name="smtp_email" placeholder="Email" value="<?= htmlspecialchars((string)($config['smtp_email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <input type="password" class="form-control mb-2" name="smtp_senha" placeholder="Deixe vazio para manter a senha actual" autocomplete="new-password">
                     </div>
 
                    <!-- LOGO -->

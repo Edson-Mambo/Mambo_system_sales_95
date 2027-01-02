@@ -696,8 +696,6 @@ body {
             <div class="dropdown">
                 <a href="system_scan.php">Logs</a>
                 <a href="sincronizacao_falhas.php">Falhas de Sincronização</a>
-                <a href="permissoes.php">Permissões</a>
-                <a href="alterar_senha.php">Alterar Senha</a>
             </div>
         </div>
 
