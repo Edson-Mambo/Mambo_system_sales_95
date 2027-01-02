@@ -1,187 +1,233 @@
 <?php
-session_start();
+declare(strict_types=1);
 
-require_once '../../config/database.php';
+session_start();
+date_default_timezone_set('Africa/Maputo');
+
+require_once __DIR__ . '/../../config/database.php';
 $pdo = Database::conectar();
 
-/* =========================
-   SEGURANÇA ERP
-========================= */
 if (empty($_SESSION['usuario_id'])) {
-    header("Location: ../../public/login.php");
+    header('Location: ../login.php');
     exit;
 }
 
-$nivel = $_SESSION['nivel_acesso'] ?? '';
-$permitidos = ['admin', 'gerente'];
+$nivel = $_SESSION['nivel_acesso'] ?? $_SESSION['nivel'] ?? '';
 
-if (!in_array($nivel, $permitidos)) {
-    header("Location: ../../public/index.php");
+if (!in_array($nivel, ['admin', 'gerente'], true)) {
+    header('Location: ../index.php');
     exit;
 }
 
-/* =========================
-   CONFIG
-========================= */
 $stmt = $pdo->query("SELECT * FROM configuracoes LIMIT 1");
 $config = $stmt->fetch(PDO::FETCH_ASSOC);
 
-$voltar = match($nivel) {
-    'admin' => '../../public/index_admin.php',
-    'gerente' => '../../public/index_gerente.php',
-    default => '../../public/index.php'
-};
-?>
+if (!$config) {
+    http_response_code(500);
+    exit('Não foi possível carregar as configurações do sistema.');
+}
 
+$voltar = match ($nivel) {
+    'admin' => '../index_admin.php',
+    'gerente' => '../index_gerente.php',
+    default => '../index.php'
+};
+
+if (empty($_SESSION['csrf_config'])) {
+    $_SESSION['csrf_config'] = bin2hex(random_bytes(32));
+}
+
+function h($valor): string {
+    return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+$erro = $_SESSION['config_erro'] ?? '';
+unset($_SESSION['config_erro']);
+?>
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-<meta charset="UTF-8">
-<title>Configurações ERP</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Editar Configurações | Mambo System 95</title>
+    <link href="../../bootstrap/bootstrap-5.3.3/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f1f2f4;
+            color: #292929;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 14px;
+        }
 
-<link rel="stylesheet" href="../../bootstrap/bootstrap-5.3.3/css/bootstrap.min.css">
+        .page-wrap { max-width: 1050px; margin: 0 auto; }
 
-<style>
-body{
-    background:#f4f6f9;
-}
+        .erp-header {
+            background: #202124;
+            color: #fff;
+            border: 1px solid #111;
+            padding: 20px 24px;
+            margin-bottom: 22px;
+        }
 
-/* HEADER ERP */
-.erp-header{
-    background:#111827;
-    color:#fff;
-    padding:18px 20px;
-    border-radius:10px;
-    margin-bottom:20px;
-}
+        .erp-header h1 { font-size: 20px; font-weight: 700; margin: 0 0 5px; }
+        .erp-header p { color: #c9c9c9; margin: 0; font-size: 12px; }
 
-/* CARD */
-.erp-card{
-    border:0;
-    border-radius:12px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.06);
-}
+        .erp-card {
+            background: #fff;
+            border: 1px solid #dedfe3;
+            border-radius: 3px;
+            box-shadow: 0 1px 2px rgba(0,0,0,.035);
+        }
 
-.section-title{
-    font-size:14px;
-    font-weight:600;
-    color:#111827;
-    margin-bottom:15px;
-}
-</style>
+        .erp-card-header {
+            background: #fafafa;
+            border-bottom: 1px solid #dedfe3;
+            padding: 14px 20px;
+            font-weight: 700;
+        }
 
+        .erp-card-body { padding: 24px; }
+
+        .section-heading {
+            color: #555;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .7px;
+            border-bottom: 1px solid #e6e6e6;
+            padding-bottom: 10px;
+            margin: 8px 0 18px;
+        }
+
+        .form-label { font-weight: 600; color: #444; font-size: 13px; }
+        .form-control, .form-select { border-radius: 3px; min-height: 40px; font-size: 14px; }
+        .form-control:focus, .form-select:focus {
+            border-color: #777;
+            box-shadow: 0 0 0 .15rem rgba(0,0,0,.08);
+        }
+
+        .btn-classic { border-radius: 3px; font-weight: 600; padding: 9px 16px; }
+
+        .help-text { color: #777; font-size: 11px; margin-top: 5px; }
+
+        @media(max-width: 767px) {
+            .erp-card-body { padding: 17px; }
+            .erp-header { padding: 17px; }
+            .erp-header h1 { font-size: 18px; }
+        }
+    </style>
 </head>
-
 <body>
+<div class="container-fluid px-3 px-md-4 py-4">
+    <main class="page-wrap">
 
-<div class="container py-4">
+        <header class="erp-header d-flex justify-content-between align-items-center gap-3">
+            <div>
+                <h1>Editar Configurações</h1>
+                <p>Mambo System Sales 95 · Dados institucionais e parâmetros técnicos</p>
+            </div>
+            <a href="configuracoes.php" class="btn btn-light btn-sm btn-classic">&larr; Voltar</a>
+        </header>
 
-    <!-- HEADER -->
-    <div class="erp-header d-flex justify-content-between align-items-center">
-        <div>
-            <h5 class="mb-0">⚙️ Configurações do Sistema</h5>
-            <small>Mambo System Sales 95</small>
+        <?php if ($erro !== ''): ?>
+            <div class="alert alert-danger"><?= h($erro) ?></div>
+        <?php endif; ?>
+
+        <section class="erp-card">
+            <div class="erp-card-header">Dados e parâmetros do sistema</div>
+            <div class="erp-card-body">
+                <form action="config_controller.php" method="POST">
+                    <input type="hidden" name="id" value="<?= h($config['id']) ?>">
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_config']) ?>">
+
+                    <div class="section-heading">Informações institucionais</div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="titulo" class="form-label">Título</label>
+                            <input type="text" id="titulo" name="titulo" class="form-control"
+                                   maxlength="150" value="<?= h($config['titulo'] ?? '') ?>">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="nome_admin" class="form-label">Nome do Administrador</label>
+                            <input type="text" id="nome_admin" name="nome_admin" class="form-control"
+                                   maxlength="150" value="<?= h($config['nome_admin'] ?? '') ?>" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="email_admin" class="form-label">Email</label>
+                            <input type="email" id="email_admin" name="email_admin" class="form-control"
+                                   maxlength="190" value="<?= h($config['email_admin'] ?? '') ?>">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="telefone_suporte" class="form-label">Telefone</label>
+                            <input type="text" id="telefone_suporte" name="telefone_suporte" class="form-control"
+                                   maxlength="50" value="<?= h($config['telefone_suporte'] ?? '') ?>">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="website" class="form-label">Website</label>
+                            <input type="url" id="website" name="website" class="form-control"
+                                   maxlength="255" placeholder="https://exemplo.co.mz"
+                                   value="<?= h($config['website'] ?? '') ?>">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="horario_atendimento" class="form-label">Horário de Atendimento</label>
+                            <input type="text" id="horario_atendimento" name="horario_atendimento" class="form-control"
+                                   maxlength="100" value="<?= h($config['horario_atendimento'] ?? '') ?>">
+                        </div>
+
+                        <div class="col-12">
+                            <label for="endereco" class="form-label">Endereço</label>
+                            <input type="text" id="endereco" name="endereco" class="form-control"
+                                   maxlength="255" value="<?= h($config['endereco'] ?? '') ?>">
+                        </div>
+                    </div>
+
+                    <div class="section-heading mt-4">Parâmetros técnicos</div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="ssl_ativado" class="form-label">Segurança SSL</label>
+                            <select id="ssl_ativado" name="ssl_ativado" class="form-select">
+                                <option value="1" <?= !empty($config['ssl_ativado']) ? 'selected' : '' ?>>Ativo</option>
+                                <option value="0" <?= empty($config['ssl_ativado']) ? 'selected' : '' ?>>Inativo</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="modo_exibicao" class="form-label">Modo de Exibição</label>
+                            <input type="text" id="modo_exibicao" name="modo_exibicao" class="form-control"
+                                   maxlength="50" value="<?= h($config['modo_exibicao'] ?? 'Normal') ?>">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="limite_conexoes" class="form-label">Limite de Conexões</label>
+                            <input type="number" id="limite_conexoes" name="limite_conexoes" class="form-control"
+                                   min="1" max="10000" required value="<?= h($config['limite_conexoes'] ?? 100) ?>">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label for="tempo_expiracao" class="form-label">Expiração da Sessão (minutos)</label>
+                            <input type="number" id="tempo_expiracao" name="tempo_expiracao" class="form-control"
+                                   min="1" max="1440" required value="<?= h($config['tempo_expiracao'] ?? 30) ?>">
+                            <div class="help-text">Intervalo permitido: 1 a 1440 minutos.</div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mt-4 pt-3 border-top">
+                        <button type="submit" class="btn btn-dark btn-classic">Guardar Alterações</button>
+                        <a href="configuracoes.php" class="btn btn-outline-secondary btn-classic">Cancelar</a>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <div class="text-muted small mt-3">
+            As alterações só serão aplicadas depois de guardar o formulário.
         </div>
-
-        <a href="<?= $voltar ?>" class="btn btn-light btn-sm">
-            ← Voltar
-        </a>
-    </div>
-
-    <!-- FORM -->
-    <div class="card erp-card">
-        <div class="card-body p-4">
-
-            <form action="config_controller.php" method="POST" class="row g-3">
-
-                <input type="hidden" name="id" value="<?= $config['id'] ?>">
-
-                <!-- ADMIN -->
-                <div class="col-12 section-title">👤 Administrador</div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Nome</label>
-                    <input type="text" name="nome_admin" class="form-control"
-                           value="<?= htmlspecialchars($config['nome_admin'] ?? '') ?>" required>
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Email</label>
-                    <input type="email" name="email_admin" class="form-control"
-                           value="<?= htmlspecialchars($config['email_admin'] ?? '') ?>">
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Telefone</label>
-                    <input type="text" name="telefone_suporte" class="form-control"
-                           value="<?= htmlspecialchars($config['telefone_suporte'] ?? '') ?>">
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Website</label>
-                    <input type="url" name="website" class="form-control"
-                           value="<?= htmlspecialchars($config['website'] ?? '') ?>">
-                </div>
-
-                <div class="col-12">
-                    <label class="form-label">Endereço</label>
-                    <input type="text" name="endereco" class="form-control"
-                           value="<?= htmlspecialchars($config['endereco'] ?? '') ?>">
-                </div>
-
-                <div class="col-12 section-title mt-4">🛠️ Sistema</div>
-
-                <div class="col-md-4">
-                    <label class="form-label">Horário Atendimento</label>
-                    <input type="text" name="horario_atendimento" class="form-control"
-                           value="<?= htmlspecialchars($config['horario_atendimento'] ?? '') ?>">
-                </div>
-
-                <div class="col-md-4">
-                    <label class="form-label">SSL</label>
-                    <select name="ssl_ativado" class="form-select">
-                        <option value="1" <?= !empty($config['ssl_ativado']) ? 'selected' : '' ?>>Ativo</option>
-                        <option value="0" <?= empty($config['ssl_ativado']) ? 'selected' : '' ?>>Inativo</option>
-                    </select>
-                </div>
-
-                <div class="col-md-4">
-                    <label class="form-label">Modo</label>
-                    <input type="text" name="modo_exibicao" class="form-control"
-                           value="<?= htmlspecialchars($config['modo_exibicao'] ?? '') ?>">
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Limite Conexões</label>
-                    <input type="number" name="limite_conexoes" class="form-control"
-                           value="<?= htmlspecialchars($config['limite_conexoes'] ?? 100) ?>">
-                </div>
-
-                <div class="col-md-6">
-                    <label class="form-label">Expiração Sessão (min)</label>
-                    <input type="number" name="tempo_expiracao" class="form-control"
-                           value="<?= htmlspecialchars($config['tempo_expiracao'] ?? 30) ?>">
-                </div>
-
-                <!-- BOTÕES -->
-                <div class="col-12 mt-4 d-flex gap-2">
-
-                    <button type="submit" class="btn btn-success">
-                        💾 Salvar Alterações
-                    </button>
-
-                    <a href="configuracoes.php" class="btn btn-outline-secondary">
-                        Cancelar
-                    </a>
-
-                </div>
-
-            </form>
-
-        </div>
-    </div>
-
+    </main>
 </div>
-
 </body>
 </html>

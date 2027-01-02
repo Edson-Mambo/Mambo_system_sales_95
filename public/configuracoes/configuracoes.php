@@ -1,222 +1,390 @@
 <?php
-session_start();
+declare(strict_types=1);
 
-require_once '../../config/database.php';
+session_start();
+date_default_timezone_set('Africa/Maputo');
+
+require_once __DIR__ . '/../../config/database.php';
 $pdo = Database::conectar();
 
-/* =========================
-   SEGURANÇA ERP PADRÃO
-========================= */
 if (empty($_SESSION['usuario_id'])) {
-    header("Location: ../../public/login.php");
+    header('Location: ../login.php');
     exit;
 }
 
-$nivel = $_SESSION['nivel_acesso'] ?? '';
+$nivel = $_SESSION['nivel_acesso'] ?? $_SESSION['nivel'] ?? '';
 
-$permitidos = ['admin', 'gerente'];
-
-if (!in_array($nivel, $permitidos)) {
-    header("Location: ../../public/index.php");
+if (!in_array($nivel, ['admin', 'gerente'], true)) {
+    header('Location: ../index.php');
     exit;
 }
 
-/* =========================
-   CONFIGURAÇÕES
-========================= */
-function obterConfiguracoes($pdo) {
-    $sql = "SELECT * FROM configuracoes LIMIT 1";
-    $stmt = $pdo->query($sql);
-    return $stmt->fetch(PDO::FETCH_ASSOC);
-}
+$stmt = $pdo->query("SELECT * FROM configuracoes LIMIT 1");
+$config = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-$config = obterConfiguracoes($pdo);
-
-/* =========================
-   VOLTAR PADRÃO ERP
-========================= */
-$voltar = match($nivel) {
-    'admin' => '../../public/index_admin.php',
-    'gerente' => '../../public/index_gerente.php',
-    default => '../../public/index.php'
+$voltar = match ($nivel) {
+    'admin' => '../index_admin.php',
+    'gerente' => '../index_gerente.php',
+    default => '../index.php'
 };
-?>
 
+function h($valor): string {
+    return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+$website = trim((string)($config['website'] ?? ''));
+$websiteValido = filter_var($website, FILTER_VALIDATE_URL)
+    && in_array(strtolower((string)parse_url($website, PHP_URL_SCHEME)), ['http', 'https'], true);
+
+$mensagem = $_SESSION['config_mensagem'] ?? '';
+unset($_SESSION['config_mensagem']);
+?>
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-<meta charset="UTF-8">
-<title>Configurações do Sistema</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Configurações do Sistema | Mambo System 95</title>
+    <link href="../../bootstrap/bootstrap-5.3.3/css/bootstrap.min.css" rel="stylesheet">
 
-<link href="../../bootstrap/bootstrap-5.3.3/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --erp-dark: #202124;
+            --erp-muted: #6b7280;
+            --erp-border: #dedfe3;
+            --erp-bg: #f1f2f4;
+        }
 
-<style>
-body{
-    background:#f4f6f9;
-}
+        * { box-sizing: border-box; }
 
-/* HEADER ERP */
-.erp-header{
-    background:#111827;
-    color:#fff;
-    padding:18px 20px;
-    border-radius:10px;
-    margin-bottom:20px;
-}
+        body {
+            background: var(--erp-bg);
+            color: #292929;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 14px;
+        }
 
-.erp-title{
-    font-size:18px;
-    font-weight:700;
-}
+        .page-wrap {
+            max-width: 1180px;
+            margin: 0 auto;
+        }
 
-/* CARD PADRÃO ERP */
-.erp-card{
-    border:0;
-    border-radius:12px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.06);
-    margin-bottom:20px;
-}
+        .erp-header {
+            background: var(--erp-dark);
+            color: #fff;
+            border: 1px solid #111;
+            padding: 21px 24px;
+            margin-bottom: 22px;
+        }
 
-.erp-card .card-header{
-    font-weight:600;
-    background:#fff;
-    border-bottom:1px solid #eee;
-}
+        .erp-header h1 {
+            font-size: 21px;
+            font-weight: 700;
+            margin: 0 0 5px;
+        }
 
-/* BOTÕES ERP */
-.btn-erp{
-    border-radius:8px;
-    font-weight:500;
-}
+        .erp-header p {
+            color: #c9c9c9;
+            margin: 0;
+            font-size: 13px;
+        }
 
-/* LISTA LIMPA */
-.list-group-item{
-    border:0;
-    padding:10px 15px;
-    background:transparent;
-}
-</style>
+        .btn-classic {
+            border-radius: 3px;
+            font-weight: 600;
+            padding: 9px 15px;
+        }
 
+        .erp-card {
+            background: #fff;
+            border: 1px solid var(--erp-border);
+            border-radius: 3px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0,0,0,.035);
+        }
+
+        .erp-card-header {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--erp-border);
+            background: #fafafa;
+            font-weight: 700;
+            color: #252525;
+            font-size: 14px;
+        }
+
+        .erp-card-body { padding: 20px; }
+
+        .section-caption {
+            color: var(--erp-muted);
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .7px;
+            margin-bottom: 15px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 30px;
+        }
+
+        .info-item {
+            padding: 12px 0;
+            border-bottom: 1px solid #ececec;
+            min-width: 0;
+        }
+
+        .info-label {
+            color: var(--erp-muted);
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            color: #252525;
+            font-size: 14px;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .technical-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .technical-item {
+            border: 1px solid var(--erp-border);
+            background: #fff;
+            padding: 16px;
+        }
+
+        .technical-label {
+            color: var(--erp-muted);
+            font-size: 12px;
+            margin-bottom: 9px;
+        }
+
+        .technical-value {
+            font-size: 19px;
+            font-weight: 700;
+            color: #222;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 4px 9px;
+            border-radius: 2px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .status-on { background: #e8f1e9; color: #28613a; }
+        .status-off { background: #f3e9e9; color: #873737; }
+
+        .action-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .action-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 15px;
+            border: 1px solid var(--erp-border);
+            color: #292929;
+            background: #fff;
+            text-decoration: none;
+            font-weight: 600;
+            transition: background .15s ease, border-color .15s ease;
+        }
+
+        .action-link:hover {
+            background: #f6f6f6;
+            border-color: #aeb1b6;
+            color: #111;
+        }
+
+        .action-icon {
+            width: 34px;
+            height: 34px;
+            display: grid;
+            place-items: center;
+            background: #eeeeee;
+            color: #333;
+            font-size: 17px;
+            flex: 0 0 34px;
+        }
+
+        .action-description {
+            display: block;
+            color: var(--erp-muted);
+            font-size: 11px;
+            font-weight: 400;
+            margin-top: 3px;
+        }
+
+        .website-link {
+            color: #333;
+            text-decoration: underline;
+            overflow-wrap: anywhere;
+        }
+
+        .page-footer {
+            color: #777;
+            font-size: 11px;
+            border-top: 1px solid #ddd;
+            padding: 14px 0;
+            margin-top: 8px;
+        }
+
+        @media (max-width: 767px) {
+            .erp-header {
+                padding: 17px;
+                gap: 14px;
+                align-items: flex-start !important;
+            }
+
+            .erp-header h1 { font-size: 18px; }
+            .info-grid { grid-template-columns: 1fr; }
+            .technical-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .action-list { grid-template-columns: 1fr; }
+            .erp-card-body { padding: 15px; }
+        }
+
+        @media (max-width: 380px) {
+            .technical-grid { grid-template-columns: 1fr; }
+        }
+    </style>
 </head>
 <body>
+<div class="container-fluid px-3 px-md-4 py-4">
+    <main class="page-wrap">
 
-<div class="container py-4">
+        <header class="erp-header d-flex justify-content-between align-items-center">
+            <div>
+                <h1>Configurações do Sistema</h1>
+                <p>Mambo System Sales 95 · Administração e controlo do sistema</p>
+            </div>
+            <a href="<?= h($voltar) ?>" class="btn btn-light btn-sm btn-classic">
+                &larr; Voltar
+            </a>
+        </header>
 
-    <!-- HEADER -->
-    <div class="erp-header d-flex justify-content-between align-items-center">
-        <div class="erp-title">
-            ⚙️ Configurações do Sistema
-        </div>
+        <?php if ($mensagem !== ''): ?>
+            <div class="alert alert-success py-2" role="status"><?= h($mensagem) ?></div>
+        <?php endif; ?>
 
-        <a href="<?= $voltar ?>" class="btn btn-light btn-sm btn-erp">
-            ← Voltar
-        </a>
-    </div>
+        <section class="erp-card">
+            <div class="erp-card-header">Informações do Administrador</div>
+            <div class="erp-card-body">
+                <div class="section-caption">Dados institucionais e contactos</div>
 
-    <!-- ADMIN -->
-    <div class="card erp-card">
-        <div class="card-header">👤 Informações do Administrador</div>
-        <div class="card-body">
-
-            <div class="row">
-                <div class="col-md-6">
-                    <p><strong>Título:</strong> <?= htmlspecialchars($config['titulo'] ?? '') ?></p>
-                    <p><strong>Nome:</strong> <?= htmlspecialchars($config['nome_admin'] ?? '') ?></p>
-                    <p><strong>Email:</strong> <?= htmlspecialchars($config['email_admin'] ?? '') ?></p>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <div class="info-label">Título</div>
+                        <div class="info-value"><?= h($config['titulo'] ?? '—') ?></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Nome</div>
+                        <div class="info-value"><?= h($config['nome_admin'] ?? '—') ?></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Email</div>
+                        <div class="info-value"><?= h($config['email_admin'] ?? '—') ?></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Telefone</div>
+                        <div class="info-value"><?= h($config['telefone_suporte'] ?? '—') ?></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Endereço</div>
+                        <div class="info-value"><?= h($config['endereco'] ?? '—') ?></div>
+                    </div>
+                    <div class="info-item">
+                        <div class="info-label">Horário de Atendimento</div>
+                        <div class="info-value"><?= h($config['horario_atendimento'] ?? '—') ?></div>
+                    </div>
                 </div>
 
-                <div class="col-md-6">
-                    <p><strong>Telefone:</strong> <?= htmlspecialchars($config['telefone_suporte'] ?? '') ?></p>
-                    <p><strong>Endereço:</strong> <?= htmlspecialchars($config['endereco'] ?? '') ?></p>
-                    <p><strong>Horário:</strong> <?= htmlspecialchars($config['horario_atendimento'] ?? '') ?></p>
+                <div class="info-item border-bottom-0">
+                    <div class="info-label">Website</div>
+                    <div class="info-value">
+                        <?php if ($websiteValido): ?>
+                            <a class="website-link" href="<?= h($website) ?>" target="_blank" rel="noopener noreferrer"><?= h($website) ?></a>
+                        <?php else: ?>
+                            <?= h($website !== '' ? $website : 'Não definido') ?>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </div>
+        </section>
 
-            <hr>
-
-            <p>
-                <strong>Website:</strong>
-                <a href="<?= htmlspecialchars($config['website'] ?? '#') ?>" target="_blank">
-                    <?= htmlspecialchars($config['website'] ?? 'N/D') ?>
-                </a>
-            </p>
-
-        </div>
-    </div>
-
-    <!-- TÉCNICO -->
-    <div class="card erp-card">
-        <div class="card-header">🛠️ Configurações Técnicas</div>
-        <div class="card-body row">
-
-            <div class="col-md-3">
-                <strong>SSL</strong><br>
-                <?= !empty($config['ssl_ativado']) ? 'Ativo' : 'Inativo' ?>
+        <section class="erp-card">
+            <div class="erp-card-header">Configurações Técnicas</div>
+            <div class="erp-card-body">
+                <div class="technical-grid">
+                    <div class="technical-item">
+                        <div class="technical-label">Segurança SSL</div>
+                        <div class="technical-value">
+                            <?php if (!empty($config['ssl_ativado'])): ?>
+                                <span class="status status-on">Ativo</span>
+                            <?php else: ?>
+                                <span class="status status-off">Inativo</span>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="technical-item">
+                        <div class="technical-label">Limite de Conexões</div>
+                        <div class="technical-value"><?= h($config['limite_conexoes'] ?? 100) ?></div>
+                    </div>
+                    <div class="technical-item">
+                        <div class="technical-label">Expiração da Sessão</div>
+                        <div class="technical-value"><?= h($config['tempo_expiracao'] ?? 30) ?> <small>min</small></div>
+                    </div>
+                    <div class="technical-item">
+                        <div class="technical-label">Modo de Exibição</div>
+                        <div class="technical-value"><?= h($config['modo_exibicao'] ?? 'Normal') ?></div>
+                    </div>
+                </div>
             </div>
+        </section>
 
-            <div class="col-md-3">
-                <strong>Conexões</strong><br>
-                <?= $config['limite_conexoes'] ?? 100 ?>
+        <section class="erp-card">
+            <div class="erp-card-header">Ações do Sistema</div>
+            <div class="erp-card-body">
+                <div class="action-list">
+                    <a href="backup.php" class="action-link">
+                        <span class="action-icon">↓</span>
+                        <span>Backup do Sistema<span class="action-description">Criar e descarregar uma cópia de segurança</span></span>
+                    </a>
+
+                    <a href="restaurar_backup.php" class="action-link">
+                        <span class="action-icon">↻</span>
+                        <span>Restaurar Backup<span class="action-description">Recuperar dados a partir de uma cópia</span></span>
+                    </a>
+
+                    <a href="ver_logs.php" class="action-link">
+                        <span class="action-icon">≡</span>
+                        <span>Ver Logs<span class="action-description">Consultar o histórico de actividades</span></span>
+                    </a>
+
+                    <a href="editar_configuracoes.php" class="action-link">
+                        <span class="action-icon">✎</span>
+                        <span>Editar Configurações<span class="action-description">Actualizar os dados e parâmetros do sistema</span></span>
+                    </a>
+                </div>
             </div>
+        </section>
 
-            <div class="col-md-3">
-                <strong>Expiração</strong><br>
-                <?= $config['tempo_expiracao'] ?? 30 ?> min
-            </div>
+        <footer class="page-footer">
+            Mambo System Sales 95 · Painel de Administração
+        </footer>
 
-            <div class="col-md-3">
-                <strong>Modo</strong><br>
-                <?= $config['modo_exibicao'] ?? 'Padrão' ?>
-            </div>
-
-        </div>
-    </div>
-
-    <!-- AÇÕES -->
-    <div class="card erp-card">
-        <div class="card-header">⚡ Ações do Sistema</div>
-
-        <div class="card-body d-grid gap-2">
-
-            <a href="backup.php" class="btn btn-outline-secondary btn-erp">
-                💾 Backup do Sistema
-            </a>
-
-            <a href="restaurar_backup.php" class="btn btn-outline-warning btn-erp">
-                ♻ Restaurar Backup
-            </a>
-
-            <a href="ver_logs.php" class="btn btn-outline-info btn-erp">
-                📄 Ver Logs
-            </a>
-
-            <button class="btn btn-outline-primary btn-erp" data-bs-toggle="modal" data-bs-target="#modalConfig">
-                ✏ Editar Configurações
-            </button>
-
-        </div>
-    </div>
-
+    </main>
 </div>
-
-<!-- MODAL -->
-<div class="modal fade" id="modalConfig" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-
-      <div class="modal-header">
-        <h5 class="modal-title">Editar Configurações</h5>
-        <button class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        Funcionalidade em desenvolvimento no ERP Mambo System Sales 95.
-      </div>
-
-    </div>
-  </div>
-</div>
-
-<script src="../../bootstrap/bootstrap-5.3.3/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../vendor/autoload.php';
-require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../config/database.php';
 
 use Dompdf\Dompdf;
 
@@ -10,7 +10,7 @@ function reciboEscapar($valor): string
     return htmlspecialchars((string)($valor ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-$pdo = Database::conectar();
+$pdo = Database::conectarLocal();
 
 $venda_id = filter_input(INPUT_GET, 'venda_id', FILTER_VALIDATE_INT);
 
@@ -19,19 +19,20 @@ if (!$venda_id || $venda_id <= 0) {
     exit('Venda inválida.');
 }
 
-$config = $pdo->query("
-    SELECT * FROM configuracoes_empresa LIMIT 1
-")->fetch(PDO::FETCH_ASSOC) ?: [];
+$config = [];
+$stmtConfig = $pdo->query("SELECT chave, valor FROM configuracoes");
+foreach ($stmtConfig->fetchAll(PDO::FETCH_ASSOC) as $linhaConfig) {
+    $config[$linhaConfig['chave']] = $linhaConfig['valor'];
+}
 
 $stmt = $pdo->prepare("
     SELECT
         v.*,
         c.nome AS cliente_nome,
-        c.apelido AS cliente_apelido,
-        c.telefone AS cliente_telefone,
+        c.contacto AS cliente_telefone,
         c.email AS cliente_email,
-        c.morada AS cliente_morada,
-        c.nuit AS cliente_nuit,
+        c.endereco AS cliente_morada,
+        c.nif AS cliente_nuit,
         u.nome AS operador_nome
     FROM vendas v
     LEFT JOIN clientes c ON c.id = v.cliente_id
@@ -49,25 +50,22 @@ if (!$venda) {
 
 $stmt = $pdo->prepare("
     SELECT
-        pv.*,
-        COALESCE(NULLIF(pv.nome_produto, ''), p.nome, 'Produto') AS nome
-    FROM produtos_vendidos pv
-    LEFT JOIN produtos p ON p.id = pv.produto_id
-    WHERE pv.venda_id = ?
-    ORDER BY pv.id ASC
+        vi.*,
+        COALESCE(NULLIF(vi.nome_produto, ''), p.nome, 'Produto') AS nome
+    FROM venda_itens vi
+    LEFT JOIN produtos p ON p.id = vi.produto_id
+    WHERE vi.venda_id = ?
+      AND vi.deleted_at IS NULL
+    ORDER BY vi.id ASC
 ");
 $stmt->execute([$venda_id]);
 $itens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-$clienteNome = trim(
-    (string)($venda['cliente_nome'] ?? '') . ' ' .
-    (string)($venda['cliente_apelido'] ?? '')
-);
+$clienteNome = trim((string)($venda['cliente_nome'] ?? ''));
 
 if ($clienteNome === '') {
     $clienteNome = 'Cliente Geral';
 }
-
 $codigoVenda = trim((string)($venda['codigo_venda'] ?? ''));
 
 if ($codigoVenda === '') {
@@ -188,7 +186,7 @@ $html = "
 
 foreach ($itens as $item) {
     $quantidade = (float)$item['quantidade'];
-    $preco = (float)$item['preco_unitario'];
+    $preco = (float)$item["preco"];
     $subtotalItem = (float)($item['subtotal'] ?? ($quantidade * $preco));
 
     $html .= "

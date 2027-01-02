@@ -14,6 +14,25 @@ if (empty($_SESSION['logado']) || empty($_SESSION['usuario_id'])) {
 }
 
 $usuarioSessaoId = (int) $_SESSION['usuario_id'];
+$perfilSessao = strtolower(trim((string)($_SESSION['nivel_acesso'] ?? '')));
+
+if ($perfilSessao === '') {
+    $perfilSessao = strtolower(trim((string)($_SESSION['nivel'] ?? '')));
+}
+
+$destinosVoltar = [
+    'admin'         => '/Mambo_system_sales_95/public/index_admin.php',
+    'administrador' => '/Mambo_system_sales_95/public/index_admin.php',
+    'gerente'       => '/Mambo_system_sales_95/public/index_gerente.php',
+    'supervisor'    => '/Mambo_system_sales_95/public/index_supervisor.php',
+    'caixa'         => '/Mambo_system_sales_95/client/pos/index.php'
+];
+
+$urlVoltar = $destinosVoltar[$perfilSessao] ?? '/Mambo_system_sales_95/client/pos/index.php';
+
+$textoVoltar = $perfilSessao === 'caixa'
+    ? 'Voltar ao POS'
+    : 'Voltar ao menu';
 
 require_once __DIR__ . '/../../client/config/database.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
@@ -665,9 +684,9 @@ foreach ($manualItens as $item) {
 
 <h4><?= cotH($empresa['nome']) ?> | Cotações</h4>
 
-<a href="/Mambo_system_sales_95/client/pos/index.php"
+<a href="<?= htmlspecialchars($urlVoltar, ENT_QUOTES, 'UTF-8') ?>"
    class="btn btn-outline-secondary mb-3">
-    Voltar ao POS
+    <?= htmlspecialchars($textoVoltar, ENT_QUOTES, 'UTF-8') ?>
 </a>
 
 <?php if ($erro !== ''): ?>

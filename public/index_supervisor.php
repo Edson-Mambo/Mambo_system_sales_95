@@ -323,7 +323,7 @@ body {
         <div class="menu-item">
             <a href="#">Vendas</a>
             <div class="dropdown">
-                <a href="venda.php">Nova Venda</a>
+                <a href="../client/pos/abrir_caixa.php">Ponto de Venda</a>
             </div>
         </div>
 
