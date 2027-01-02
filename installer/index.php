@@ -82,7 +82,7 @@ body{
 </header>
 
 <section class="cards">
-<?php $destinoBackoffice = ($estadoInstalacao["estado"] === "vazia") ? "?modo=backoffice" : "diagnostico.php"; ?><a class="card" href="<?= htmlspecialchars($destinoBackoffice, ENT_QUOTES, "UTF-8") ?>">
+<?php $destinoBackoffice = ($estadoInstalacao["estado"] === "vazia") ? "requisitos_backoffice.php" : "diagnostico.php"; ?><a class="card" href="<?= htmlspecialchars($destinoBackoffice, ENT_QUOTES, "UTF-8") ?>">
 <div class="icon">🖥️</div>
 <h2>Back Office</h2>
 <p>Instalação central do sistema. Configuração da base de dados, administrador e ligação ao serviço de licenciamento.</p>

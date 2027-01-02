@@ -30,10 +30,10 @@ try {
 
     if ($total === count($essenciais)) {
         $estadoInstalacao['estado'] = 'existente';
-    } elseif ($total > 0) {
-        $estadoInstalacao['estado'] = 'parcial';
-    } else {
+    } elseif (count($tabelas) === 0) {
         $estadoInstalacao['estado'] = 'vazia';
+    } else {
+        $estadoInstalacao['estado'] = 'parcial';
     }
 } catch (Throwable $e) {
     $estadoInstalacao['estado'] = 'indisponivel';

@@ -1330,3 +1330,30 @@ CODIGO_SAIDA: 0
 }
 CODIGO_SAIDA: 0
 ----------------------------------------
+[2027-01-02 16:51:30]
+{
+    "sucesso": true,
+    "uuid": "4c97e6a3-db6b-451c-b34a-7a48d066bd8b",
+    "actualizada": false,
+    "mensagem": "Metadados registados na fila offline."
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 17:07:30]
+{
+    "sucesso": true,
+    "uuid": "98430488-f339-476a-95a2-1701cf472ef9",
+    "actualizada": false,
+    "mensagem": "Metadados registados na fila offline."
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 17:23:30]
+{
+    "sucesso": true,
+    "uuid": "a9b7ec35-1308-4cbb-8777-dda45e7758aa",
+    "actualizada": false,
+    "mensagem": "Metadados registados na fila offline."
+}
+CODIGO_SAIDA: 0
+----------------------------------------
