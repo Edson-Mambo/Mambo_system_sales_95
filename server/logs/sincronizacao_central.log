@@ -42127,3 +42127,20 @@ CODIGO_SAIDA: 0
 }
 CODIGO_SAIDA: 0
 ----------------------------------------
+[2027-01-02 16:44:57]
+{
+    "data_execucao": "2027-01-02 16:44:56",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------

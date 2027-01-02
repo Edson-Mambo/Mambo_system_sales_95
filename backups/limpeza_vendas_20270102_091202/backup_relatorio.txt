@@ -1,0 +1,13 @@
+BACKUP CONCLUIDO
+Data: 2027-01-02 09:12:03
+
+MYSQL - TABELAS EXPORTADAS
+vendas: 231 registos
+produtos_vendidos: 251 registos
+facturas: 12 registos
+cotacoes: 11 registos
+cotacao_itens: 11 registos
+
+SQLITE: backup criado e integrity_check = ok
+SQLite tamanho: 462848 bytes
+MySQL JSON tamanho: 309494 bytes
