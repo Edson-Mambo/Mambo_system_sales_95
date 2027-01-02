@@ -144,6 +144,19 @@ try {
     ]);
 
     $pdoLocal = Database::conectarLocal();
+
+    $stmtDiag = $pdoLocal->prepare(
+        "SELECT id, nome, nivel FROM usuarios WHERE id = ? LIMIT 1"
+    );
+    $stmtDiag->execute([$usuario_id]);
+    $operadorDiag = $stmtDiag->fetch(PDO::FETCH_ASSOC);
+
+    logVenda('DIAGNOSTICO OPERADOR', [
+        'session_usuario_id' => $usuario_id,
+        'pdo_driver' => $pdoLocal->getAttribute(PDO::ATTR_DRIVER_NAME),
+        'operador_encontrado' => $operadorDiag ?: false
+    ]);
+
     $vendaService = new VendaService($pdoLocal);
 
     $result = $vendaService->finalizar($dados, $usuario_id);

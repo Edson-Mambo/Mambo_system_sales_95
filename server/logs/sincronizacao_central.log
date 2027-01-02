@@ -39524,3 +39524,1160 @@ CODIGO_SAIDA: 0
 }
 CODIGO_SAIDA: 0
 ----------------------------------------
+[2027-01-02 11:30:32]
+{
+    "data_execucao": "2027-01-02 11:30:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:31:32]
+{
+    "data_execucao": "2027-01-02 11:31:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:32:31]
+{
+    "data_execucao": "2027-01-02 11:32:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:33:31]
+{
+    "data_execucao": "2027-01-02 11:33:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:34:31]
+{
+    "data_execucao": "2027-01-02 11:34:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 1,
+        "concluidos": 1,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": [
+            {
+                "uuid": "f0346d8f-c1da-49ca-b171-1ce1091adbbf",
+                "tipo": "instalacao_metadados",
+                "estado": "completed",
+                "mensagem": "Opera+º+úo conclu+¡da."
+            }
+        ]
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:35:30]
+{
+    "data_execucao": "2027-01-02 11:35:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:36:32]
+{
+    "data_execucao": "2027-01-02 11:36:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:37:31]
+{
+    "data_execucao": "2027-01-02 11:37:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:38:33]
+{
+    "data_execucao": "2027-01-02 11:38:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:39:32]
+{
+    "data_execucao": "2027-01-02 11:39:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:40:31]
+{
+    "data_execucao": "2027-01-02 11:40:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:41:30]
+{
+    "data_execucao": "2027-01-02 11:41:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:42:31]
+{
+    "data_execucao": "2027-01-02 11:42:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:43:32]
+{
+    "data_execucao": "2027-01-02 11:43:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:44:32]
+{
+    "data_execucao": "2027-01-02 11:44:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:45:37]
+{
+    "data_execucao": "2027-01-02 11:45:37",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:46:31]
+{
+    "data_execucao": "2027-01-02 11:46:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:47:30]
+{
+    "data_execucao": "2027-01-02 11:47:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:48:30]
+{
+    "data_execucao": "2027-01-02 11:48:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:49:32]
+{
+    "data_execucao": "2027-01-02 11:49:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 1,
+        "concluidos": 1,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": [
+            {
+                "uuid": "27994d3e-2281-4a77-8610-a8762473b611",
+                "tipo": "instalacao_metadados",
+                "estado": "completed",
+                "mensagem": "Opera+º+úo conclu+¡da."
+            }
+        ]
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:50:36]
+{
+    "data_execucao": "2027-01-02 11:50:36",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:51:32]
+{
+    "data_execucao": "2027-01-02 11:51:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:52:32]
+{
+    "data_execucao": "2027-01-02 11:52:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:53:30]
+{
+    "data_execucao": "2027-01-02 11:53:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:54:30]
+{
+    "data_execucao": "2027-01-02 11:54:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:55:31]
+{
+    "data_execucao": "2027-01-02 11:55:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:56:30]
+{
+    "data_execucao": "2027-01-02 11:56:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:57:31]
+{
+    "data_execucao": "2027-01-02 11:57:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:58:30]
+{
+    "data_execucao": "2027-01-02 11:58:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 11:59:30]
+{
+    "data_execucao": "2027-01-02 11:59:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 12:00:31]
+{
+    "data_execucao": "2027-01-02 12:00:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:46:36]
+{
+    "data_execucao": "2027-01-02 14:46:35",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 1,
+        "concluidos": 1,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": [
+            {
+                "uuid": "cfa9f06c-42d1-42b1-b565-530d87937fa7",
+                "tipo": "instalacao_metadados",
+                "estado": "completed",
+                "mensagem": "Opera+º+úo conclu+¡da."
+            }
+        ]
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:47:30]
+{
+    "data_execucao": "2027-01-02 14:47:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:48:30]
+{
+    "data_execucao": "2027-01-02 14:48:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:49:29]
+{
+    "data_execucao": "2027-01-02 14:49:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:50:30]
+{
+    "data_execucao": "2027-01-02 14:50:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:51:29]
+{
+    "data_execucao": "2027-01-02 14:51:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:52:30]
+{
+    "data_execucao": "2027-01-02 14:52:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:53:30]
+{
+    "data_execucao": "2027-01-02 14:53:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:54:34]
+{
+    "data_execucao": "2027-01-02 14:54:34",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:55:29]
+{
+    "data_execucao": "2027-01-02 14:55:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:56:29]
+{
+    "data_execucao": "2027-01-02 14:56:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:57:30]
+{
+    "data_execucao": "2027-01-02 14:57:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:58:31]
+{
+    "data_execucao": "2027-01-02 14:58:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 14:59:30]
+{
+    "data_execucao": "2027-01-02 14:59:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:00:30]
+{
+    "data_execucao": "2027-01-02 15:00:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:01:30]
+{
+    "data_execucao": "2027-01-02 15:01:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:02:31]
+{
+    "data_execucao": "2027-01-02 15:02:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 1,
+        "concluidos": 1,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": [
+            {
+                "uuid": "5dbb2598-f77d-4d1c-8fc2-ffe3d6e227f2",
+                "tipo": "instalacao_metadados",
+                "estado": "completed",
+                "mensagem": "Opera+º+úo conclu+¡da."
+            }
+        ]
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:03:30]
+{
+    "data_execucao": "2027-01-02 15:03:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:04:30]
+{
+    "data_execucao": "2027-01-02 15:04:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:05:30]
+{
+    "data_execucao": "2027-01-02 15:05:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:06:31]
+{
+    "data_execucao": "2027-01-02 15:06:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:07:29]
+{
+    "data_execucao": "2027-01-02 15:07:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:08:29]
+{
+    "data_execucao": "2027-01-02 15:08:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:09:29]
+{
+    "data_execucao": "2027-01-02 15:09:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:10:29]
+{
+    "data_execucao": "2027-01-02 15:10:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:11:29]
+{
+    "data_execucao": "2027-01-02 15:11:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:12:29]
+{
+    "data_execucao": "2027-01-02 15:12:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:13:29]
+{
+    "data_execucao": "2027-01-02 15:13:29",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:14:30]
+{
+    "data_execucao": "2027-01-02 15:14:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:15:31]
+{
+    "data_execucao": "2027-01-02 15:15:31",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:16:30]
+{
+    "data_execucao": "2027-01-02 15:16:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:17:40]
+{
+    "data_execucao": "2027-01-02 15:17:40",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 1,
+        "concluidos": 1,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": [
+            {
+                "uuid": "91cae4b5-1cff-4e17-90e5-e0b5e1b39980",
+                "tipo": "instalacao_metadados",
+                "estado": "completed",
+                "mensagem": "Opera+º+úo conclu+¡da."
+            }
+        ]
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:18:30]
+{
+    "data_execucao": "2027-01-02 15:18:30",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:19:34]
+{
+    "data_execucao": "2027-01-02 15:19:34",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
+[2027-01-02 15:20:32]
+{
+    "data_execucao": "2027-01-02 15:20:32",
+    "processador": "Mambo Back Office",
+    "resultado": {
+        "sucesso": true,
+        "total_reservado": 0,
+        "concluidos": 0,
+        "reagendados": 0,
+        "falhas": 0,
+        "reservas_perdidas": 0,
+        "ocupado": false,
+        "detalhes": []
+    }
+}
+CODIGO_SAIDA: 0
+----------------------------------------
