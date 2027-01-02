@@ -31,7 +31,9 @@ try {
     ")->fetchColumn();
 
     $faturacaoTotal += $pdo->query("
-        SELECT IFNULL(SUM(total),0) FROM vendas_takeaway
+        SELECT IFNULL(SUM(total),0)
+        FROM vendas_takeaway
+        WHERE DATE(data_venda) >= '2027-01-01'
     ")->fetchColumn();
 
     /* =========================
